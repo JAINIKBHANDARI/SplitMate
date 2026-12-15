@@ -1,302 +1,207 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
-import { KeyRound, LogOut, Moon, Sun, UserRound } from "lucide-react";
-import { api, ApiError } from "../lib/api";
-import { fieldErrorsFrom, focusFirstInvalid } from "../lib/formErrors";
-import { Avatar, Button, Card } from "../components/ui";
+import { Link, useNavigate } from "react-router-dom";
+import { useMutation } from "@tanstack/react-query";
 import { useAuth } from "../providers/auth";
 import { useTheme } from "../providers/theme";
+import { api } from "../lib/api";
+import { currencies, formData, useSave } from "../lib/data";
+import { Avatar, Button, Choice, Field, Notice, Password, Select } from "../components/ui";
+
+const preferences = {
+  emailInvites: "Group invitations",
+  recurringReminders: "Recurring reminders",
+  budgetAlerts: "Budget alerts",
+  settlementUpdates: "Settlement updates",
+};
 export default function Profile() {
-  const { user, signOut } = useAuth();
-  const client = useQueryClient();
+  const { user, signOut, me, accept } = useAuth();
+  const { themePreference, setThemePreference } = useTheme();
   const navigate = useNavigate();
-  const { theme, setTheme } = useTheme();
-  const [message, setMessage] = useState("");
-  const [profileErrors, setProfileErrors] = useState({});
-  const [passwordErrors, setPasswordErrors] = useState({});
-  const mutation = useMutation({
-    mutationFn: (body) => api.patch("/users/me", body),
-    onSuccess: (data) => {
-      client.setQueryData(["auth", "me"], data);
-      setProfileErrors({});
-      setMessage("Saved.");
-    },
-    onError: (issue) => {
-      const nextErrors = issue instanceof ApiError ? fieldErrorsFrom(issue) : {};
-      setProfileErrors(nextErrors);
-      setMessage(issue instanceof ApiError ? issue.message : "Could not save.");
-    },
-  });
+  const [error, set] = useState("");
+  const profile = useSave(
+    (body) => api.patch("/users/me", body),
+    () => me.refetch(),
+  );
   const password = useMutation({
     mutationFn: (body) => api.post("/auth/change-password", body),
-    onSuccess: (data) => {
-      client.setQueryData(["auth", "me"], data);
-      setPasswordErrors({});
-      setMessage("Password updated.");
-    },
-    onError: (issue) => {
-      const nextErrors = issue instanceof ApiError ? fieldErrorsFrom(issue) : {};
-      setPasswordErrors(nextErrors);
-      setMessage(
-        issue instanceof ApiError ? issue.message : "Could not update password.",
-      );
-    },
+    onSuccess: (data) => accept(data, !!localStorage.getItem("splitmate_token")),
   });
-  const logoutAll = useMutation({
+  const logout = useMutation({
     mutationFn: () => api.post("/auth/logout-all"),
-    onSuccess: async () => {
-      await signOut();
-      navigate("/login");
+    onSuccess: () => {
+      signOut();
+      navigate("/login", { replace: true });
     },
   });
-  if (!user) return null;
+  function update(e) {
+    e.preventDefault();
+    const data = formData(e.currentTarget);
+    const notificationPreferences = {};
+    for (const key of Object.keys(preferences)) {
+      notificationPreferences[key] = !!data[key];
+      delete data[key];
+    }
+    if (!profile.isPending) profile.mutate({ ...data, notificationPreferences });
+  }
+  function changePassword(e) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = formData(form);
+    if (data.newPassword !== data.confirmPassword) return set("Passwords don’t match.");
+    set("");
+    if (!password.isPending) password.mutate(data, { onSuccess: () => form.reset() });
+  }
   return (
-    <div className="max-w-2xl space-y-6">
-      <section>
-        <p className="eyebrow">Account</p>
-        <h1 className="mt-1 text-3xl font-extrabold tracking-tight">
-          Profile & preferences.
-        </h1>
-      </section>
-      <Card className="p-5">
-        <div className="flex items-center gap-4">
-          <Avatar user={user} size="lg" />
-          <div>
-            <p className="font-bold">{user.name}</p>
-            <p className="text-sm text-slate-500">{user.email}</p>
+    <div className="profile-page">
+      <header className="page-head">
+        <h1>Profile & settings</h1>
+      </header>
+      <section className="settings-part">
+        <div>
+          <h2>Personal details</h2>
+          <div className="row">
+            <Avatar user={user} />
+            <div>
+              <b>{user.name}</b>
+              <small>{user.email}</small>
+            </div>
           </div>
+          {user.googleLinked && <small>Google account linked</small>}
         </div>
         <form
-          className="mt-6 grid gap-4 sm:grid-cols-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            const localErrors = {};
-            if (!String(form.get("name") || "").trim())
-              localErrors.name = "Name is required.";
-            if (Object.keys(localErrors).length) {
-              setProfileErrors(localErrors);
-              focusFirstInvalid(event.currentTarget, localErrors);
-              return;
-            }
-            setProfileErrors({});
-            mutation.mutate({
-              name: form.get("name"),
-              timezone: form.get("timezone"),
-              defaultCurrency: form.get("currency"),
-              upiId: form.get("upiId"),
-              phone: form.get("phone"),
-              notificationPreferences: {
-                emailInvites: Boolean(form.get("emailInvites")),
-                recurringReminders: Boolean(form.get("recurringReminders")),
-                budgetAlerts: Boolean(form.get("budgetAlerts")),
-                settlementUpdates: Boolean(form.get("settlementUpdates")),
-              },
-            });
+          className="stack"
+          onSubmit={update}
+          onChange={() => {
+            if (!profile.isPending) profile.reset();
           }}
         >
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">Name</span>
-            <input
-              className={`field ${profileErrors.name ? "border-rose-500" : ""}`}
-              name="name"
-              defaultValue={user.name}
-              aria-invalid={Boolean(profileErrors.name)}
-            />
-            {profileErrors.name && (
-              <small className="mt-1.5 block text-sm text-rose-600">
-                {profileErrors.name}
-              </small>
-            )}
-          </label>
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">Currency</span>
-            <select
-              className="field"
-              name="currency"
+          <Field
+            name="name"
+            label="Name"
+            autoComplete="name"
+            required
+            pattern=".*\S.*"
+            defaultValue={user.name}
+          />
+          <div className="fields">
+            <Select
+              label="Default currency"
+              name="defaultCurrency"
               defaultValue={user.defaultCurrency}
             >
-              <option>INR</option>
-              <option>USD</option>
-              <option>EUR</option>
-              <option>GBP</option>
-            </select>
-          </label>
-          <label className="sm:col-span-2">
-            <span className="mb-1.5 block text-sm font-semibold">Timezone</span>
-            <input
-              className="field"
-              name="timezone"
-              defaultValue={
-                user.timezone ||
-                Intl.DateTimeFormat().resolvedOptions().timeZone
-              }
-            />
-          </label>
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">UPI ID</span>
-            <input className="field" name="upiId" defaultValue={user.upiId || ""} />
-            {profileErrors.upiId && (
-              <small className="mt-1.5 block text-sm text-rose-600">
-                {profileErrors.upiId}
-              </small>
-            )}
-          </label>
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">Phone</span>
-            <input className="field" name="phone" defaultValue={user.phone || ""} />
-          </label>
-          <div className="sm:col-span-2 grid gap-2 rounded-2xl border p-3 text-sm">
-            <p className="font-semibold">Notifications</p>
-            {[
-              ["emailInvites", "Group invitations"],
-              ["recurringReminders", "Recurring reminders"],
-              ["budgetAlerts", "Budget alerts"],
-              ["settlementUpdates", "Settlement updates"],
-            ].map(([name, label]) => (
-              <label key={name} className="flex items-center gap-2">
-                <input
-                  name={name}
-                  type="checkbox"
-                  defaultChecked={user.notificationPreferences?.[name] !== false}
-                />
-                {label}
-              </label>
-            ))}
+              {currencies.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </Select>
+            <Field name="timezone" label="Timezone" required defaultValue={user.timezone} />
           </div>
-          <div className="sm:col-span-2 flex items-center gap-3">
-            <Button loading={mutation.isPending}>Save profile</Button>
-            {message && <span className="text-sm text-mint">{message}</span>}
+          <div className="fields">
+            <Field name="upiId" label="UPI ID" defaultValue={user.upiId} />
+            <Field
+              label="Phone"
+              type="tel"
+              name="phone"
+              autoComplete="tel"
+              defaultValue={user.phone}
+            />
+          </div>
+          <fieldset>
+            <legend>Notification preferences</legend>
+            <div className="preferences">
+              {Object.entries(preferences).map(([key, text]) => (
+                <label className="check" key={key}>
+                  <input
+                    type="checkbox"
+                    name={key}
+                    defaultChecked={user.notificationPreferences?.[key] !== false}
+                  />
+                  {text}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <Notice error={profile.error}>{profile.isSuccess ? "Profile saved." : null}</Notice>
+          <div>
+            <Button busy={profile.isPending}>Save profile</Button>
           </div>
         </form>
-      </Card>
-      <Card className="p-5">
-        <p className="font-bold">Appearance</p>
-        <p className="mt-1 text-sm text-slate-500">
-          Choose how SplitMate feels.
-        </p>
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          {["light", "dark", "system"].map((choice) => (
-            <button
-              key={choice}
-              onClick={() => setTheme(choice)}
-              className={`rounded-xl border p-3 text-sm font-semibold capitalize ${theme === choice ? "border-violet bg-violet/10 text-violet" : "text-slate-500"}`}
-            >
-              {choice === "light" ? (
-                <Sun className="mx-auto mb-1 size-4" />
-              ) : choice === "dark" ? (
-                <Moon className="mx-auto mb-1 size-4" />
-              ) : (
-                <UserRound className="mx-auto mb-1 size-4" />
-              )}
-              {choice}
-            </button>
-          ))}
+      </section>
+      <section className="settings-part">
+        <div>
+          <h2>Appearance</h2>
+          <p>Use your device theme or choose a mode.</p>
         </div>
-      </Card>
-      <Card className="p-5">
-        <div className="flex items-center gap-2">
-          <KeyRound className="size-5 text-violet" />
-          <p className="font-bold">Security</p>
+        <Choice
+          options={{ light: "Light", dark: "Dark", system: "System" }}
+          value={themePreference}
+          onChange={setThemePreference}
+          label="Theme"
+        />
+      </section>
+      <section className="settings-part">
+        <div>
+          <h2>Password</h2>
+          <p>Changing your password signs out other sessions.</p>
         </div>
-        <form
-          className="mt-5 grid gap-4 sm:grid-cols-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            const currentPassword = String(form.get("currentPassword") || "");
-            const newPassword = String(form.get("newPassword") || "");
-            const confirmPassword = String(form.get("confirmPassword") || "");
-            const localErrors = {};
-            if (!currentPassword)
-              localErrors.currentPassword = "Current password is required.";
-            if (newPassword.length < 8)
-              localErrors.newPassword =
-                "Password must contain at least 8 characters.";
-            if (newPassword.length > 128)
-              localErrors.newPassword =
-                "Password must contain 128 characters or fewer.";
-            if (newPassword !== confirmPassword)
-              localErrors.confirmPassword = "Passwords do not match.";
-            if (Object.keys(localErrors).length) {
-              setPasswordErrors(localErrors);
-              focusFirstInvalid(event.currentTarget, localErrors);
-              return;
-            }
-            setPasswordErrors({});
-            password.mutate({
-              currentPassword,
-              newPassword,
-              confirmPassword,
-            });
-          }}
-        >
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">
-              Current password
-            </span>
-            <input
+        {user.hasPassword === false ? (
+          <Link className="text-link" to="/forgot-password">
+            Set a password by email
+          </Link>
+        ) : (
+          <form
+            className="stack"
+            onSubmit={changePassword}
+            onChange={() => {
+              set("");
+              if (!password.isPending) password.reset();
+            }}
+          >
+            <input type="hidden" autoComplete="username" value={user.email} />
+            <Password
+              label="Current password"
               name="currentPassword"
-              type="password"
-              className={`field ${passwordErrors.currentPassword ? "border-rose-500" : ""}`}
-              aria-invalid={Boolean(passwordErrors.currentPassword)}
+              autoComplete="current-password"
             />
-            {passwordErrors.currentPassword && (
-              <small className="mt-1.5 block text-sm text-rose-600">
-                {passwordErrors.currentPassword}
-              </small>
-            )}
-          </label>
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">
-              New password
-            </span>
-            <input
+            <Password
+              label="New password"
               name="newPassword"
-              type="password"
               minLength={8}
-              maxLength={128}
-              className={`field ${passwordErrors.newPassword ? "border-rose-500" : ""}`}
-              aria-invalid={Boolean(passwordErrors.newPassword)}
+              autoComplete="new-password"
             />
-            {passwordErrors.newPassword && (
-              <small className="mt-1.5 block text-sm text-rose-600">
-                {passwordErrors.newPassword}
-              </small>
-            )}
-          </label>
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">
-              Confirm new password
-            </span>
-            <input
+            <Password
+              label="Confirm password"
               name="confirmPassword"
-              type="password"
-              maxLength={128}
-              className={`field ${passwordErrors.confirmPassword ? "border-rose-500" : ""}`}
-              aria-invalid={Boolean(passwordErrors.confirmPassword)}
+              minLength={8}
+              autoComplete="new-password"
             />
-            {passwordErrors.confirmPassword && (
-              <small className="mt-1.5 block text-sm text-rose-600">
-                {passwordErrors.confirmPassword}
-              </small>
-            )}
-          </label>
-          <div className="sm:col-span-2 flex flex-wrap gap-2">
-            <Button loading={password.isPending}>Change password</Button>
-            <Button
-              type="button"
-              variant="danger"
-              loading={logoutAll.isPending}
-              onClick={() => logoutAll.mutate()}
-            >
-              <LogOut className="size-4" />
-              Logout all sessions
-            </Button>
-          </div>
-        </form>
-      </Card>
+            <Notice error={error || password.error}>
+              {password.isSuccess ? "Password updated." : null}
+            </Notice>
+            <div>
+              <Button variant="secondary" busy={password.isPending}>
+                Change password
+              </Button>
+            </div>
+          </form>
+        )}
+      </section>
+      <section className="settings-part">
+        <h2>Sessions</h2>
+        <div>
+          <Button variant="secondary" onClick={() => logout.mutate()} busy={logout.isPending}>
+            Sign out of all devices
+          </Button>
+          <Notice error={logout.error} />
+        </div>
+      </section>
+      <div className="inline-actions">
+        <Link to="/privacy" className="text-link">
+          Privacy
+        </Link>
+        <Link to="/terms" className="text-link">
+          Terms
+        </Link>
+      </div>
     </div>
   );
 }

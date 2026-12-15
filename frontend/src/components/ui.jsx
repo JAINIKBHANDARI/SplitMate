@@ -1,183 +1,343 @@
-import { useEffect, useId, useRef } from "react";
-import clsx from "clsx";
-import { LoaderCircle, X } from "lucide-react";
-import { initials } from "../lib/format";
-export function Button({
-  children,
-  className,
-  variant = "primary",
-  loading,
-  ...props
-}) {
-  const styles = {
-    primary:
-      "bg-violet text-white shadow-lg shadow-violet/20 hover:bg-[#4237c0] dark:hover:bg-[#9f96ff] dark:hover:text-[#171326]",
-    secondary: "bg-violet/10 text-violet hover:bg-violet/15 dark:bg-violet/20",
-    ghost:
-      "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10",
-    danger:
-      "bg-coral text-white hover:bg-[#a84332] dark:hover:bg-[#ff9b87] dark:hover:text-[#351914]",
-  };
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  Check,
+  ChevronDown,
+  CloudOff,
+  Eye,
+  EyeOff,
+  House,
+  LoaderCircle,
+  MountainSnow,
+  Moon,
+  Palmtree,
+  ReceiptText,
+  Sun,
+  TentTree,
+  Users,
+  X,
+} from "lucide-react";
+import { useTheme } from "../providers/theme";
+import { initials, money } from "../lib/format";
+
+export function Brand({ to = "/" }) {
+  return (
+    <Link to={to} className="brand" aria-label="SplitMate home">
+      <img src="/favicon.svg" alt="" width="32" height="32" />
+      <span>SplitMate</span>
+    </Link>
+  );
+}
+export function ThemeSwitch({ label = false }) {
+  const { resolvedTheme, toggleTheme } = useTheme();
+  const dark = resolvedTheme === "dark";
+  const title = "Switch to " + (dark ? "light" : "dark") + " mode";
   return (
     <button
-      className={clsx(
-        "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-[background,color,box-shadow,transform] duration-150 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-55",
-        styles[variant],
-        className,
+      className={"theme-button " + (label ? "nav-item" : "icon-button")}
+      type="button"
+      aria-label={label ? "Dark mode" : title}
+      role={label ? "switch" : undefined}
+      aria-checked={label ? dark : undefined}
+      data-tip={label ? undefined : title}
+      onClick={toggleTheme}
+    >
+      <span className="theme-icon">
+        <Sun />
+        <Moon />
+      </span>
+      {label && (
+        <>
+          <span>Dark mode</span>
+          <span className="switch" aria-hidden="true" />
+        </>
       )}
-      disabled={loading || props.disabled}
+    </button>
+  );
+}
+export function PublicHeader() {
+  return (
+    <header className="public-header">
+      <Brand />
+      <ThemeSwitch />
+    </header>
+  );
+}
+export function Button({ children, busy, variant = "", className = "", disabled, ...props }) {
+  return (
+    <button
+      className={["btn", variant, className].join(" ")}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
       {...props}
     >
-      {loading && (
-        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-      )}
+      {busy && <LoaderCircle className="spin" />}
       {children}
     </button>
   );
 }
-export function Card({ children, className }) {
-  return <section className={clsx("surface", className)}>{children}</section>;
+export function IconButton({ label, children, ...props }) {
+  return (
+    <button type="button" data-tip={label} aria-label={label} className="icon-button" {...props}>
+      {children}
+    </button>
+  );
 }
-export function Avatar({ user, size = "md" }) {
-  const sizes = {
-    sm: "size-7 text-[10px]",
-    md: "size-9 text-xs",
-    lg: "size-12 text-sm",
-  };
-  return user?.avatarUrl ? (
-    <img
-      src={user.avatarUrl}
-      alt={`${user.name ?? "Member"} avatar`}
-      className={clsx("rounded-full object-cover", sizes[size])}
-    />
-  ) : (
-    <span
-      aria-label={user?.name ?? "Member"}
-      className={clsx(
-        "inline-grid shrink-0 place-items-center rounded-full font-bold text-white",
-        sizes[size],
+export function Field({ label, error, children, hint, ...props }) {
+  const id = useId();
+  return (
+    <div className="control">
+      <label htmlFor={id}>{label}</label>
+      {children ? (
+        children(id)
+      ) : (
+        <input
+          className="field"
+          id={id}
+          aria-invalid={!!error}
+          aria-describedby={error || hint ? id + "-help" : undefined}
+          {...props}
+        />
       )}
-      style={{ background: user?.avatarColor ?? "#5045d8" }}
+      {(error || hint) && (
+        <small id={id + "-help"} className={error ? "error" : ""} role={error ? "alert" : undefined}>
+          {error || hint}
+        </small>
+      )}
+    </div>
+  );
+}
+export function Select({ label, children, ...props }) {
+  return (
+    <Field label={label}>
+      {(id) => (
+        <select className="field" {...props} id={id}>
+          {children}
+        </select>
+      )}
+    </Field>
+  );
+}
+export function Password({ label, error, ...props }) {
+  const [shown, show] = useState(false);
+  return (
+    <Field label={label} error={error}>
+      {(id) => (
+        <div className="pass">
+          <input
+            className="field"
+            type={shown ? "text" : "password"}
+            required
+            maxLength={128}
+            id={id}
+            aria-invalid={!!error}
+            aria-describedby={error ? id + "-help" : undefined}
+            {...props}
+          />
+          <IconButton
+            label={(shown ? "Hide " : "Show ") + label.toLowerCase()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => show(!shown)}
+          >
+            {shown ? <EyeOff /> : <Eye />}
+          </IconButton>
+        </div>
+      )}
+    </Field>
+  );
+}
+export function Choice({ options, value, onChange, label }) {
+  const items = Object.entries(options);
+  return (
+    <div
+      className="choice"
+      aria-label={label}
+      role="group"
+      style={{ "--count": items.length, "--index": items.findIndex(([key]) => value === key) }}
     >
+      {items.map(([key, text]) => (
+        <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+export function Dialog({ title, children, onClose, busy = false, drawer = false }) {
+  const ref = useRef(null);
+  const id = useId();
+  useLayoutEffect(() => {
+    const node = ref.current;
+    const opener = document.activeElement;
+    node.showModal();
+    node.querySelector("[data-focus]")?.focus();
+    return () => {
+      node.close();
+      opener?.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={id}
+      className={drawer ? "drawer" : "modal"}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current && !busy) onClose();
+      }}
+    >
+      <div className="dialog-content">
+        <div className="section-heading">
+          <h2 id={id}>{title}</h2>
+          <IconButton label="Close" disabled={busy} onClick={onClose}>
+            <X />
+          </IconButton>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+export function Actions({ cancel, save, label, danger = false, disabled }) {
+  return (
+    <>
+      <Notice error={save.error} />
+      <div className="actions">
+        <Button type="button" variant="secondary" disabled={save.isPending} onClick={cancel}>
+          Cancel
+        </Button>
+        <Button busy={save.isPending} disabled={disabled} variant={danger ? "danger" : ""}>
+          {label}
+        </Button>
+      </div>
+    </>
+  );
+}
+export function Confirm({ title, children, cancel, save, onSubmit, label }) {
+  return (
+    <Dialog title={title} onClose={cancel} busy={save.isPending}>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!save.isPending) onSubmit();
+        }}
+      >
+        <p>{children}</p>
+        <Actions cancel={cancel} save={save} label={label} danger />
+      </form>
+    </Dialog>
+  );
+}
+export function Avatar({ user }) {
+  return (
+    <span className="avatar" aria-hidden="true">
       {initials(user?.name)}
     </span>
   );
 }
-export function Modal({ open, onClose, title, children }) {
-  const titleId = useId();
-  const dialog = useRef(null);
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement;
-    const original = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    requestAnimationFrame(() =>
-      dialog.current
-        ?.querySelector(
-          'input, button, select, textarea, [tabindex]:not([tabindex="-1"])',
-        )
-        ?.focus(),
-    );
-    const keydown = (event) => {
-      if (event.key === "Escape") onClose();
-      if (event.key !== "Tab" || !dialog.current) return;
-      const focusable = [
-        ...dialog.current.querySelectorAll(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      ];
-      if (!focusable.length) return;
-      const first = focusable[0],
-        last = focusable.at(-1);
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", keydown);
-    return () => {
-      document.body.style.overflow = original;
-      document.removeEventListener("keydown", keydown);
-      previous?.focus();
-    };
-  }, [open, onClose]);
-  if (!open) return null;
+export function GroupIcon({ group }) {
+  const name = group.name.toLowerCase();
+  const index = /home|house|room|flat|rent/.test(name)
+    ? 0
+    : /trip|goa|beach|bali|holiday/.test(name)
+      ? 1
+      : /trek|hill|mount/.test(name)
+        ? 2
+        : [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 5;
+  const Icon = [House, Palmtree, MountainSnow, Users, TentTree][index];
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end bg-ink/40 p-0 backdrop-blur-[2px] sm:items-center sm:justify-center sm:p-6"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      role="presentation"
+    <span className={"tile tone-" + index}>
+      <Icon />
+    </span>
+  );
+}
+export function Money({ amount, currency, animate = false }) {
+  const text = money(amount, currency);
+  return (
+    <span
+      key={text}
+      className={"money" + (animate ? " change" : "") + (text.length > 12 ? " long-value" : "")}
+      style={{ "--digits": text.length }}
     >
-      <div
-        ref={dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-t-[1.4rem] bg-paper p-5 shadow-float sm:max-h-[88vh] sm:max-w-xl sm:rounded-2xl sm:p-6"
-      >
-        <div className="mb-5 flex items-center justify-between">
-          <h2 id={titleId} className="text-lg font-bold tracking-tight">
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid size-10 place-items-center rounded-xl text-slate-500 transition hover:bg-black/5 dark:hover:bg-white/10"
-            aria-label={`Close ${title}`}
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-        {children}
-      </div>
+      {text}
+    </span>
+  );
+}
+export function Balance({ amount, currency }) {
+  return (
+    <span className={"balance " + (amount > 0 ? "positive" : amount < 0 ? "negative" : "")}>
+      {!amount ? (
+        <>
+          <Check />
+          Settled up
+        </>
+      ) : (
+        <>
+          <small>{amount > 0 ? "You’re owed" : "You owe"}</small>
+          <Money amount={Math.abs(amount)} currency={currency} />
+        </>
+      )}
+    </span>
+  );
+}
+export function Empty({ title, children, icon: Icon = ReceiptText }) {
+  return (
+    <div className="empty">
+      <Icon />
+      <h3>{title}</h3>
+      {children}
     </div>
   );
 }
-export function Empty({ icon, title, description, action }) {
+export function Notice({ error, children }) {
+  if (!error && !children) return null;
   return (
-    <Card className="grid min-h-56 place-items-center p-8 text-center">
-      <div>
-        <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-violet/10 text-violet">
-          {icon}
-        </div>
-        <h3 className="font-bold">{title}</h3>
-        {description && (
-          <p className="mx-auto mt-1 max-w-xs text-sm text-slate-500">
-            {description}
-          </p>
-        )}
-        {action && <div className="mt-4">{action}</div>}
+    <div className={error ? "notice error" : "notice"} role={error ? "alert" : "status"}>
+      {error?.message || error || children}
+    </div>
+  );
+}
+export function Failure({ query }) {
+  return (
+    <Empty icon={CloudOff} title={query.error?.message || "This page is unavailable."}>
+      <Button variant="secondary" busy={query.isFetching} onClick={() => query.refetch()}>
+        Try again
+      </Button>
+    </Empty>
+  );
+}
+export function Skeleton() {
+  return (
+    <div className="skeleton" role="status">
+      <span className="sr-only">Loading…</span>
+      <i />
+      <i />
+      <i />
+      <i />
+    </div>
+  );
+}
+export function Result({ query, children }) {
+  if (query.isPending) return <Skeleton />;
+  if (query.isError) return <Failure query={query} />;
+  return children;
+}
+export function Disclosure({ summary, children }) {
+  const [open, set] = useState(false);
+  const id = useId();
+  return (
+    <div className="disclosure">
+      <button className="row" aria-expanded={open} aria-controls={id} onClick={() => set(!open)}>
+        {summary}
+        <ChevronDown className="chevron" />
+      </button>
+      <div id={id} className="reveal" aria-hidden={!open} inert={open ? undefined : ""}>
+        <div>{open && children}</div>
       </div>
-    </Card>
-  );
-}
-export function Skeleton({ className }) {
-  return (
-    <div
-      aria-hidden="true"
-      className={clsx("skeleton rounded-xl", className)}
-    />
-  );
-}
-export function Metric({ label, value, hint, tone = "default" }) {
-  return (
-    <Card className="min-w-0 p-4 sm:p-5">
-      <p className="eyebrow">{label}</p>
-      <p
-        className={clsx(
-          "amount mt-2 overflow-hidden text-ellipsis text-2xl font-bold tracking-tight",
-          tone === "positive" && "text-mint",
-          tone === "negative" && "text-coral",
-        )}
-      >
-        {value}
-      </p>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
-    </Card>
+    </div>
   );
 }

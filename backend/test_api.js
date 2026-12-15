@@ -1,5 +1,4 @@
-const test = async () => {
-  const base = "http://localhost:5000/api";
+const test = async (base) => {
   const jsonHeaders = { "Content-Type": "application/json" };
   const req = async (path, opts = {}) => {
     const res = await fetch(`${base}${path}`, {
@@ -124,4 +123,4 @@ const test = async () => {
 
   console.log("\nALL BACKEND API AND DATA INTEGRATION TESTS PASSED 100%!");
 };
-test().catch(err => { console.error("TEST FAILED:", err); process.exit(1); });
+module.exports = test

@@ -1,486 +1,286 @@
-import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Doughnut, Line } from "react-chartjs-2";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  ArcElement,
-  CategoryScale,
-  Chart as ChartJS,
-  Filler,
-  Legend,
-  LineElement,
-  LinearScale,
-  PointElement,
-  Tooltip,
-} from "chart.js";
-import { motion } from "motion/react";
-import {
+  ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   CalendarClock,
-  CreditCard,
+  ChevronRight,
   Plus,
-  ReceiptText,
-  Users,
-  WalletCards,
+  UsersRound,
 } from "lucide-react";
-import { Link } from "react-router-dom";
-import { api } from "../lib/api";
-import { compactMoney, dateLabel, money, relativeTime } from "../lib/format";
-import { Button, Card, Empty, Metric, Skeleton } from "../components/ui";
+import { Button, Disclosure, Empty, Money, Result } from "../components/ui";
+import { ExpenseDialog, ExpenseMark } from "../features/expenses/ExpenseDialog";
+import { GroupRow, NewGroup } from "./Groups";
+import { groupPath, useData, useGroups } from "../lib/data";
+import { dateLabel } from "../lib/format";
 import { useAuth } from "../providers/auth";
-import { useTheme } from "../providers/theme";
-ChartJS.register(
-  ArcElement,
-  Tooltip,
-  Legend,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Filler,
-);
-const categoryColors = [
-  "#6257df",
-  "#16816d",
-  "#c36745",
-  "#c88a28",
-  "#4b84cf",
-  "#9b68ba",
-];
-export default function Dashboard() {
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: () => api.get("/dashboard"),
-  });
-  const { user } = useAuth();
-  const { resolvedTheme } = useTheme();
-  const chart = useMemo(
-    () => ({
-      text: resolvedTheme === "dark" ? "#aab4c6" : "#647084",
-      grid:
-        resolvedTheme === "dark"
-          ? "rgba(255,255,255,.07)"
-          : "rgba(39,48,70,.08)",
-      primary: resolvedTheme === "dark" ? "#9b92ff" : "#5045d8",
-      fill:
-        resolvedTheme === "dark"
-          ? "rgba(155,146,255,.17)"
-          : "rgba(80,69,216,.12)",
-    }),
-    [resolvedTheme],
-  );
-  if (isLoading)
-    return (
-      <div className="space-y-5">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <Skeleton key={index} className="h-28" />
-          ))}
-        </div>
-        <Skeleton className="h-72" />
-      </div>
-    );
-  if (isError || !data)
-    return (
-      <Empty
-        icon={<ReceiptText />}
-        title="Dashboard unavailable"
-        description="Your latest numbers could not be loaded."
-        action={<Button onClick={() => refetch()}>Try again</Button>}
-      />
-    );
-  const summary = data?.summary || {
-    totalSpentMinor: 0,
-    yourPaidMinor: 0,
-    yourShareMinor: 0,
-    youOweMinor: 0,
-    youAreOwedMinor: 0,
-    activeGroups: 0,
-  };
-  const monthlyList = data?.monthly ?? data?.monthlySpending ?? [];
-  const categoryList =
-    data?.category ?? data?.categories ?? data?.categorySpending ?? [];
-  const recentList = data?.recentExpenses ?? [];
-  const topGroupsList = data?.topGroups ?? [];
-  const budgetList = data?.budgetStatus ?? [];
-  const recurringList = data?.recurringDue ?? [];
 
+function Landscape() {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className="min-w-0 space-y-6"
-    >
-      <section className="dashboard-intro flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <svg className="landscape" aria-hidden="true" viewBox="0 0 240 132" fill="none">
+      <circle cx="164" cy="46" r="24" fill="var(--sun)" />
+      <g stroke="currentColor" strokeWidth="1.2" strokeLinecap="round">
+        <path d="M91 41q5 -1 9 4q1 -6 7 -7m6 -7q4 0 6 3q1 -5 5 -5" />
+        <path fill="var(--hill)" d="M2 132Q54 67 110 77Q149 82 193 59Q220 46 246 43V135Z" />
+        <path fill="var(--hill2)" d="M27 138 Q97 68 164 88 Q207 101 255 68V139Z" />
+        <path fill="var(--hill3)" d="M68 136 Q107 105 160 107 Q203 107 251 88V141Z" />
+        <path d="M124 130Q150 112 176 112Q210 112 222 105M145 130Q171 118 185 118M87 108Q109 94 132 94M64 88q20 -8 38 -7" />
+        <g fill="var(--trees)">
+          {[
+            [187, 88, 25],
+            [199, 90, 42],
+            [213, 90, 29],
+            [78, 116, 21],
+            [68, 124, 29],
+          ].map(([x, y, h]) => (
+            <path key={x} d={`M${x} ${y}v-8h-4l4 -${h - 8}l4 ${h - 8}h-4`} />
+          ))}
+        </g>
+      </g>
+    </svg>
+  );
+}
+export default function Dashboard() {
+  const groups = useGroups();
+  const list = groups.data?.groups || [];
+  const available = [...new Set(list.map((g) => g.currency))];
+  const { user } = useAuth();
+  const [selection, select] = useState("");
+  const currency = available.includes(selection)
+    ? selection
+    : available.includes(user.defaultCurrency)
+      ? user.defaultCurrency
+      : available[0] || user.defaultCurrency;
+  const query = useData("/dashboard?currency=" + encodeURIComponent(currency), !!groups.data);
+  const [modal, show] = useState("");
+  const close = () => show("");
+  const current = list.filter((g) => g.currency === currency);
+  const active = current.filter((g) => !g.archived);
+  const add = () => show(active.length ? "expense" : "group");
+  return (
+    <>
+      <header className="page-head">
         <div>
-          <p className="eyebrow">Your money, together</p>
-          <h1 className="mt-1 text-3xl font-extrabold tracking-[-.035em]">
-            {user?.name ? `Hi, ${user.name.split(" ")[0]}.` : "A clear view."}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Everything shared, exactly where it should be.
+          <h1>Overview</h1>
+          <p>
+            {new Intl.DateTimeFormat("en-IN", {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+              year: "numeric",
+            }).format(new Date())}
           </p>
         </div>
-        <Link to="/app/groups">
-          <Button>
-            <Plus className="size-4" />
-            Add a group
+        <div className="inline-actions">
+          {available.length > 1 && (
+            <select
+              className="field currency"
+              aria-label="Show balances in"
+              value={currency}
+              onChange={(e) => select(e.target.value)}
+            >
+              {available.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          )}
+          <Button onClick={add} disabled={!groups.data}>
+            <Plus />
+            {groups.data && !active.length ? "New group" : "Add expense"}
           </Button>
-        </Link>
+        </div>
+      </header>
+      <Result query={groups}>
+        <Result query={query}>
+          {query.data && <Overview data={query.data} currency={currency} active={active} />}
+        </Result>
+      </Result>
+      {modal === "group" && <NewGroup close={close} />}
+      {modal === "expense" && <ExpenseDialog groups={active} close={close} />}
+    </>
+  );
+}
+function Overview({ data, currency, active }) {
+  const { summary, recentExpenses, pendingSettlements } = data;
+  const net = summary.youAreOwedMinor - summary.youOweMinor;
+  const groups = data.groups.filter((g) => !g.archived);
+  const due = data.recurringDue;
+  return (
+    <>
+      <section className="summary" aria-label="Financial summary">
+        <div className="net">
+          <Landscape />
+          <div>
+            <h2>Net balance</h2>
+            <Money amount={net} currency={currency} animate />
+            <div className="net-desc">
+              {net > 0
+                ? "In your favour"
+                : net < 0
+                  ? "Outstanding"
+                  : summary.youOweMinor
+                    ? "Even balance"
+                    : "All settled up"}
+            </div>
+          </div>
+        </div>
+        <div className="totals">
+          <Link to="/app/settlements">
+            <span className="status">
+              <span className="mini-tile positive">
+                <ArrowDownLeft />
+              </span>
+              You’re owed
+            </span>
+            <Money amount={summary.youAreOwedMinor} currency={currency} animate />
+          </Link>
+          <Link to="/app/settlements">
+            <span className="status">
+              <span className="mini-tile negative">
+                <ArrowUpRight />
+              </span>
+              You owe
+            </span>
+            <Money amount={summary.youOweMinor} currency={currency} animate />
+          </Link>
+        </div>
       </section>
-      <section
-        aria-label="Financial summary"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6"
-      >
-        <Metric
-          label="Total spent"
-          value={compactMoney(summary.totalSpentMinor)}
-        />
-        <Metric label="You paid" value={compactMoney(summary.yourPaidMinor)} />
-        <Metric
-          label="Your share"
-          value={compactMoney(summary.yourShareMinor)}
-        />
-        <Metric
-          label="You owe"
-          value={compactMoney(summary.youOweMinor)}
-          tone="negative"
-        />
-        <Metric
-          label="You’re owed"
-          value={compactMoney(summary.youAreOwedMinor)}
-          tone="positive"
-        />
-        <Metric
-          label="Active groups"
-          value={String(summary.activeGroups)}
-          hint="Groups in progress"
-        />
-      </section>
-      {!summary.activeGroups ? (
-        <Empty
-          icon={<Users />}
-          title="No groups yet"
-          description="Create one to start splitting."
-          action={
-            <Link to="/app/groups">
-              <Button>Create your first group</Button>
+      {(pendingSettlements.length > 0 || due.length > 0) && (
+        <div className="attention">
+          {!!pendingSettlements.length && (
+            <Link to="/app/settlements" className="text-link">
+              {pendingSettlements.length} pending{" "}
+              {pendingSettlements.length === 1 ? "settlement" : "settlements"} <ArrowRight />
             </Link>
-          }
-        />
-      ) : (
-        <>
-          <section className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(20rem,.85fr)]">
-            <Card className="min-w-0 p-5 sm:p-6">
-              <div className="mb-5 flex items-start justify-between">
-                <div>
-                  <h2 className="font-bold tracking-tight">Spending trend</h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Last six months across all groups.
-                  </p>
-                </div>
-                <span className="rounded-lg bg-violet/10 px-2 py-1 text-xs font-bold text-violet">
-                  Monthly
-                </span>
-              </div>
-              {monthlyList.length ? (
-                <div
-                  className="h-56 min-w-0"
-                  aria-label="Monthly spending line chart"
-                >
-                  <Line
-                    data={{
-                      labels: monthlyList.map((item) => item.label),
-                      datasets: [
-                        {
-                          data: monthlyList.map(
-                            (item) => (item.amountMinor || 0) / 100,
-                          ),
-                          borderColor: chart.primary,
-                          backgroundColor: chart.fill,
-                          fill: true,
-                          tension: 0.4,
-                          pointRadius: 3,
-                          pointHoverRadius: 5,
-                          pointBackgroundColor: chart.primary,
-                          borderWidth: 2.25,
-                        },
-                      ],
-                    }}
-                    options={{
-                      responsive: true,
-                      maintainAspectRatio: false,
-                      plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                          displayColors: false,
-                          backgroundColor:
-                            resolvedTheme === "dark" ? "#252a3a" : "#182033",
-                          callbacks: {
-                            label: (item) =>
-                              money(Math.round(Number(item.raw) * 100)),
-                          },
-                        },
-                      },
-                      scales: {
-                        y: {
-                          ticks: {
-                            color: chart.text,
-                            callback: (value) => `₹${value}`,
-                          },
-                          border: { display: false },
-                          grid: { color: chart.grid },
-                        },
-                        x: {
-                          ticks: { color: chart.text, maxRotation: 0 },
-                          border: { display: false },
-                          grid: { display: false },
-                        },
-                      },
-                    }}
-                  />
-                </div>
-              ) : (
-                <div className="grid h-56 place-items-center rounded-xl bg-violet/5 text-sm text-slate-500">
-                  No spending trend yet.
-                </div>
-              )}
-            </Card>
-            <Card className="min-w-0 overflow-hidden p-5 sm:p-6">
-              <h2 className="font-bold tracking-tight">By category</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Where shared money goes.
-              </p>
-              {categoryList.length ? (
-                <div className="mt-4 grid h-48 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-                  <div className="min-w-0 self-stretch">
-                    <Doughnut
-                      data={{
-                        labels: categoryList.map(
-                          (item) => item._id || item.category || "Other",
-                        ),
-                        datasets: [
-                          {
-                            data: categoryList.map(
-                              (item) =>
-                                item.amountMinor ||
-                                Math.round(Number(item.amount || 0) * 100),
-                            ),
-                            backgroundColor: categoryColors,
-                            hoverOffset: 3,
-                            borderWidth: 0,
-                          },
-                        ],
-                      }}
-                      options={{
-                        cutout: "74%",
-                        plugins: {
-                          legend: { display: false },
-                          tooltip: {
-                            displayColors: false,
-                            backgroundColor:
-                              resolvedTheme === "dark" ? "#252a3a" : "#182033",
-                            callbacks: {
-                              label: (item) =>
-                                `${item.label}: ${money(Number(item.raw))}`,
-                            },
-                          },
-                        },
-                        maintainAspectRatio: false,
-                      }}
-                    />
-                  </div>
-                  <div className="max-w-28 space-y-2 text-xs">
-                    {categoryList.slice(0, 4).map((item, index) => (
-                      <p
-                        key={item._id || item.category || index}
-                        className="flex min-w-0 items-center gap-2"
-                      >
-                        <i
-                          className="size-2 shrink-0 rounded-full"
-                          style={{
-                            background:
-                              categoryColors[index % categoryColors.length],
-                          }}
-                        />
-                        <span className="truncate">
-                          {item._id || item.category || "Other"}
-                        </span>
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="grid h-48 place-items-center text-sm text-slate-500">
-                  No category data yet.
-                </div>
-              )}
-            </Card>
-          </section>
-          <section className="grid gap-5 lg:grid-cols-2">
-            <Card className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="font-bold tracking-tight">Budgets</h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Current month progress.
-                  </p>
-                </div>
-                <WalletCards className="size-5 text-violet" />
-              </div>
-              <div className="mt-4 space-y-3">
-                {budgetList.slice(0, 3).map((row) => (
-                  <div key={row.budget._id}>
-                    <div className="flex items-center justify-between text-sm">
-                      <b>{row.budget.category || "Group budget"}</b>
-                      <span
-                        className={
-                          row.isOverBudget ? "text-coral" : "text-slate-500"
-                        }
-                      >
-                        {row.percentageUsed}%
-                      </span>
-                    </div>
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
-                      <div
-                        className={`h-full rounded-full ${row.isOverBudget ? "bg-coral" : row.nearLimit ? "bg-amber-500" : "bg-mint"}`}
-                        style={{
-                          width: `${Math.min(row.percentageUsed, 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-                {!budgetList.length && (
-                  <p className="rounded-xl bg-violet/5 p-4 text-sm text-slate-500">
-                    No budgets set for this month.
-                  </p>
-                )}
-              </div>
-            </Card>
-            <Card className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="font-bold tracking-tight">Recurring due</h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Upcoming generated expenses.
-                  </p>
-                </div>
-                <CalendarClock className="size-5 text-violet" />
-              </div>
-              <div className="mt-4 space-y-3">
-                {recurringList.slice(0, 4).map((rule) => (
-                  <div
-                    key={rule._id}
-                    className="flex items-center justify-between rounded-xl bg-violet/5 p-3"
-                  >
-                    <span className="min-w-0">
-                      <b className="block truncate text-sm">{rule.title}</b>
-                      <small className="text-xs text-slate-500">
-                        {rule.groupId?.name || "Group"} -{" "}
-                        {dateLabel(rule.nextOccurrenceDate)}
-                      </small>
-                    </span>
-                    <b className="text-sm">
-                      {money(rule.amountMinor, rule.currency)}
-                    </b>
-                  </div>
-                ))}
-                {!recurringList.length && (
-                  <p className="rounded-xl bg-violet/5 p-4 text-sm text-slate-500">
-                    Nothing due in the next week.
-                  </p>
-                )}
-              </div>
-            </Card>
-          </section>
-          <section className="grid gap-5 lg:grid-cols-2">
-            <Card className="overflow-hidden">
-              <div className="flex items-center justify-between p-5">
-                <div>
-                  <h2 className="font-bold tracking-tight">Recent expenses</h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    What’s been added lately.
-                  </p>
-                </div>
-                <ReceiptText
-                  className="size-5 text-violet"
-                  aria-hidden="true"
-                />
-              </div>
-              {recentList.length ? (
-                <div>
-                  {recentList.map((expense) => (
-                    <div
-                      key={expense._id}
-                      className="flex items-center gap-3 border-t px-5 py-3.5"
-                    >
-                      <span className="grid size-9 place-items-center rounded-xl bg-violet/10 text-xs font-bold text-violet">
-                        {(expense.category || "E").slice(0, 1)}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <b className="block truncate text-sm">
-                          {expense.title}
-                        </b>
-                        <small className="text-xs text-slate-500">
-                          {expense.groupId?.name || "Group"} ·{" "}
-                          {relativeTime(expense.createdAt)}
-                        </small>
-                      </span>
-                      <b className="amount text-sm">
-                        {money(expense.amountMinor, expense.currency)}
-                      </b>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="p-5 text-sm text-slate-500">No activity yet.</p>
-              )}
-            </Card>
-            <Card className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="font-bold tracking-tight">Top groups</h2>
-                  <p className="mt-1 text-xs text-slate-500">By total spend.</p>
-                </div>
-                <CreditCard className="size-5 text-violet" aria-hidden="true" />
-              </div>
-              <div className="mt-4 space-y-1">
-                {topGroupsList
-                  .slice()
-                  .sort(
-                    (a, b) =>
-                      (b.amountMinor || 0) - (a.amountMinor || 0),
-                  )
-                  .slice(0, 4)
-                  .map((group) => (
-                    <Link
-                      key={group.id || group._id}
-                      to={`/app/groups/${group.id || group._id}`}
-                      className="flex items-center gap-3 rounded-xl p-2.5 transition hover:bg-violet/5"
-                    >
-                      <span className="grid size-10 place-items-center rounded-xl bg-violet/10 text-sm font-bold text-violet">
-                        {group.name ? group.name.slice(0, 1) : "G"}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <b className="block truncate text-sm">{group.name}</b>
-                        <small className="amount text-xs text-slate-500">
-                          {money(group.amountMinor)}
-                        </small>
-                      </span>
-                      <ArrowUpRight className="size-4 text-slate-400" />
-                    </Link>
-                  ))}
-                {!topGroupsList.length && (
-                  <p className="p-4 text-sm text-slate-500">
-                    No group spending yet.
-                  </p>
-                )}
-              </div>
-            </Card>
-          </section>
-        </>
+          )}
+          {due.map((r) => (
+            <Link className="text-link" key={r._id} to={"/app/groups/" + r.group + "/recurring"}>
+              <CalendarClock />
+              {r.title} due {dateLabel(r.nextOccurrenceDate)} <ArrowRight />
+            </Link>
+          ))}
+        </div>
       )}
-    </motion.div>
+      <div className="overview-columns">
+        <section>
+          <div className="section-heading">
+            <h2>Recent expenses</h2>
+          </div>
+          {recentExpenses.length ? (
+            <div className="list">
+              {recentExpenses.map((e) => (
+                <Link
+                  key={e._id}
+                  className="row"
+                  to={groupPath(e.groupId) + "/expenses?view=" + e._id}
+                >
+                  <ExpenseMark category={e.category} />
+                  <span className="grow">
+                    <strong>{e.title}</strong>
+                    <small>
+                      {e.groupId.name} · {dateLabel(e.createdAt)}
+                    </small>
+                  </span>
+                  <Money amount={e.amountMinor} currency={e.currency} />
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <Empty title="No expenses yet">
+              <p>
+                {active.length
+                  ? "Record a shared purchase to see it here."
+                  : "Create your first group to start splitting costs."}
+              </p>
+            </Empty>
+          )}
+        </section>
+        <section>
+          <div className="section-heading">
+            <h2>Groups</h2>
+            <Link className="text-link" to="/app/groups">
+              View all <ArrowRight />
+            </Link>
+          </div>
+          {groups.length ? (
+            <div className="list">
+              {groups.slice(0, 5).map((g) => (
+                <GroupRow key={g._id} group={g} preview />
+              ))}
+            </div>
+          ) : (
+            <Empty icon={UsersRound} title="No active groups">
+              <Link className="text-link" to="/app/groups?new=1">
+                Create a group <ArrowRight />
+              </Link>
+            </Empty>
+          )}
+        </section>
+      </div>
+      <section className="insights">
+        <Disclosure
+          summary={
+            <>
+              <h2 className="grow">Spending breakdown</h2>
+              <span className="muted">You paid</span>
+              <Money amount={summary.yourPaidMinor} currency={currency} />
+            </>
+          }
+        >
+          <div className="stats">
+            {[
+              ["Total group spend", summary.totalSpentMinor],
+              ["Your share", summary.yourShareMinor],
+              ["You paid", summary.yourPaidMinor],
+            ].map(([label, n]) => (
+              <div key={label}>
+                <small>{label}</small>
+                <Money amount={n} currency={currency} />
+              </div>
+            ))}
+          </div>
+          <div className="overview-columns">
+            {[
+              ["You paid by month", data.monthlySpending],
+              ["You paid by category", data.categorySpending],
+            ].map(([title, rows]) => (
+              <div key={title}>
+                <h3>{title}</h3>
+                {rows.map((row) => (
+                  <div className="meter-row" key={row.key || row.category}>
+                    <span>{row.label || row.category}</span>
+                    <meter
+                      max={Math.max(1, ...rows.map((r) => r.amountMinor))}
+                      value={row.amountMinor}
+                    />
+                    <Money amount={row.amountMinor} currency={currency} />
+                  </div>
+                ))}
+                {!rows.length && <p>No payments yet.</p>}
+              </div>
+            ))}
+          </div>
+          {[...data.topGroups]
+            .sort((a, b) => b.amountMinor - a.amountMinor)
+            .map((g) => (
+              <Link className="row" key={g._id} to={groupPath(g)}>
+                <span className="grow">{g.name} · total spend</span>
+                <Money amount={g.amountMinor} currency={currency} />
+                <ChevronRight />
+              </Link>
+            ))}
+          {data.budgetStatus.map((b) => (
+            <Link className="row" key={b._id} to={"/app/groups/" + b.group + "/budgets"}>
+              <span className="grow">
+                {data.groups.find((g) => g._id === b.group)?.name} · {b.month} budget
+              </span>
+              <Money amount={b.amountMinor} currency={currency} />
+              <ChevronRight />
+            </Link>
+          ))}
+        </Disclosure>
+      </section>
+    </>
   );
 }

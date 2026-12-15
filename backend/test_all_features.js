@@ -1,5 +1,4 @@
-const testAll = async () => {
-  const base = "http://localhost:5000/api";
+const testAll = async (base, readResetToken) => {
   const jsonHeaders = { "Content-Type": "application/json" };
   const req = async (path, opts = {}) => {
     const res = await fetch(`${base}${path}`, {
@@ -32,12 +31,13 @@ const testAll = async () => {
     body: JSON.stringify({ email: resetEmail })
   });
   console.log("✓ Forgot password response:", forgotRes.message);
-  if (!forgotRes.resetToken) throw new Error("Forgot password did not return resetToken");
-  console.log("✓ Reset token generated:", forgotRes.resetToken.substring(0, 10) + "...");
+  if (forgotRes.resetToken || forgotRes.resetLink) throw new Error("Reset credential leaked")
+  const resetToken = readResetToken()
+  if (!resetToken) throw new Error("Reset email not sent")
 
   const resetRes = await req("/auth/reset-password", {
     method: "POST",
-    body: JSON.stringify({ token: forgotRes.resetToken, password: newPass })
+    body: JSON.stringify({ token: resetToken, password: newPass })
   });
   console.log("✓ Reset password completed:", resetRes.message);
 
@@ -229,7 +229,4 @@ const testAll = async () => {
   console.log("==================================================");
 };
 
-testAll().catch(err => {
-  console.error("FATAL ERROR IN TEST:", err);
-  process.exit(1);
-});
+module.exports = testAll

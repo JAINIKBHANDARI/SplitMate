@@ -16,7 +16,7 @@ export function focusFirstInvalid(form, errors) {
   if (!field || !form) return;
   const input = form.querySelector(`[name="${CSS.escape(field)}"]`);
   input?.focus();
-  input?.scrollIntoView({ behavior: "smooth", block: "center" });
+  input?.scrollIntoView({ behavior: "auto", block: "center" });
 }
 
 export function errorFor(errors, field) {

@@ -1,12 +1,14 @@
 # SplitMate
 
+See [setup and verification](SETUP.md) for Google sign-in, SMTP recovery, local tests, Vercel and Render.
+
 > Modern, frictionless group expense sharing and debt simplification for friends, roommates, and travel circles.
 
 ---
 
 ## Overview
 
-**SplitMate** is a full-featured, production-ready MERN stack application designed to make shared finances effortless and transparent. It combines a sleek, responsive design system with a robust Express and MongoDB backend. Users can manage shared expenses, divide costs using multiple split algorithms (equal, exact, percentage), calculate debt simplifications, record settlements with UPI payment support, and monitor their live financial balances and analytics.
+**SplitMate** is a full-featured, production-ready MERN stack application designed to make shared finances effortless and transparent. It combines a sleek, responsive design system with a robust Express and MongoDB backend. Users can manage shared expenses, divide costs using multiple split algorithms (equal, exact, percentage, weighted shares), calculate debt simplifications, record settlements with UPI payment support, and monitor their live financial balances and analytics.
 
 ---
 
@@ -22,7 +24,7 @@
 - **Live Balance Engine**: Automatically computes net balances across all group members.
 - **Debt Simplification**: Implements a greedy minimum-cash-flow algorithm to reduce total transfers and suggest optimal settlements.
 - **Settlement & UPI Integration**: Record settlements between members, track payment states (`pending`, `sent`, `completed`), and generate instant UPI deep links.
-- **Activity Timeline**: Real-time event log tracking group expenses, settlements, and member changes.
+- **Activity Timeline**: Recent group expenses and settlements.
 - **Analytics & Dashboard Overview**: Visual charts displaying monthly spend trends, category distributions, and overall personal obligations.
 - **Responsive & Accessible Design**: Engineered with clean typography, dark/light theme switching, and optimized for mobile, tablet, laptop, and desktop viewports.
 
@@ -32,15 +34,15 @@
 
 ### Frontend
 - **Framework**: React 18 with Vite
-- **Routing**: React Router 6 (nested and protected route architecture)
+- **Routing**: React Router 7 (nested and protected route architecture)
 - **Data Fetching & Cache**: TanStack React Query v5
 - **Styling**: Tailwind CSS with custom theme variables and utility tokens
-- **Animations**: Motion (Framer Motion)
+- **Animations**: CSS transitions with reduced-motion support
 - **Icons**: Lucide React
 - **Data Visualization**: Chart.js & React-ChartJS-2
 
 ### Backend
-- **Runtime**: Node.js (v18+)
+- **Runtime**: Node.js (v22.21+)
 - **Server**: Express.js
 - **Database**: MongoDB with Mongoose ODM
 - **Authentication**: JSON Web Tokens (jsonwebtoken) & bcryptjs
@@ -89,12 +91,12 @@ SplitMate Final/
 ## Installation
 
 ### Prerequisites
-- Node.js (v18 or newer)
+- Node.js (v22.21 or newer)
 - MongoDB instance running locally (default: `mongodb://localhost:27017`) or a MongoDB Atlas URI
 
 ### 1. Clone & Setup Backend
 ```bash
-cd "SplitMate Final/backend"
+cd backend
 npm install
 cp .env.example .env
 ```
@@ -104,6 +106,10 @@ Configure `backend/.env`:
 PORT=5000
 MONGO_URI=mongodb://localhost:27017/splitmate
 JWT_SECRET=your-secure-jwt-secret-key
+FRONTEND_URL=http://localhost:5173
+GOOGLE_CLIENT_ID=
+SMTP_URL=
+MAIL_FROM=
 ```
 
 ### 2. Setup Frontend
@@ -116,6 +122,7 @@ cp .env.example .env
 Configure `frontend/.env`:
 ```env
 VITE_API_URL=/api
+VITE_GOOGLE_CLIENT_ID=
 ```
 
 ---
@@ -167,26 +174,26 @@ Every document is stored in specific MongoDB collections created automatically b
 
 | Entity | Mongoose Model | MongoDB Collection | Model File Location |
 | :--- | :--- | :--- | :--- |
-| **Users & Auth** | `User` | `users` | [`backend/models/User.js`](file:///c:/Users/Jainik/Desktop/SplitMate%20Final/backend/models/User.js) |
-| **Groups & Circles** | `Group` | `groups` | [`backend/models/Group.js`](file:///c:/Users/Jainik/Desktop/SplitMate%20Final/backend/models/Group.js) |
-| **Expenses & Splits** | `Expense` | `expenses` | [`backend/models/Expense.js`](file:///c:/Users/Jainik/Desktop/SplitMate%20Final/backend/models/Expense.js) |
-| **Settlements** | `Settlement` | `settlements` | [`backend/models/Settlement.js`](file:///c:/Users/Jainik/Desktop/SplitMate%20Final/backend/models/Settlement.js) |
+| **Users & Auth** | `User` | `users` | [`backend/models/User.js`](backend/models/User.js) |
+| **Groups & Circles** | `Group` | `groups` | [`backend/models/Group.js`](backend/models/Group.js) |
+| **Expenses & Splits** | `Expense` | `expenses` | [`backend/models/Expense.js`](backend/models/Expense.js) |
+| **Settlements** | `Settlement` | `settlements` | [`backend/models/Settlement.js`](backend/models/Settlement.js) |
 
 ---
 
 ### Detailed Data Locations
 
 1. **User Data & Authentication (`users` collection)**:
-   - **Schema**: Defined in [`backend/models/User.js`](file:///c:/Users/Jainik/Desktop/SplitMate%20Final/backend/models/User.js).
+   - **Schema**: Defined in [`backend/models/User.js`](backend/models/User.js).
    - **Stored Fields**: `name`, `email` (unique, lowercase), `password` (bcrypt salted hash with 12 rounds; never stored or returned in plain text), `avatar`, `avatarColor`, `defaultCurrency` (e.g. `'INR'`), `timezone`, `upiId`, and `createdAt`.
-   - **Password Reset Data**: `resetPasswordToken` (cryptographically secure hex token generated by `crypto.randomBytes(32)`) and `resetPasswordExpires` (UTC expiration timestamp; 1-hour lifetime). Both are hidden from default query selection (`select: false`).
+   - **Password Reset Data**: `resetPasswordToken` (SHA-256 digest of a cryptographically random token) and `resetPasswordExpires` (UTC expiration timestamp; 1-hour lifetime). Both are hidden from default query selection (`select: false`).
 
 2. **Group Data & Memberships (`groups` collection)**:
-   - **Schema**: Defined in [`backend/models/Group.js`](file:///c:/Users/Jainik/Desktop/SplitMate%20Final/backend/models/Group.js).
+   - **Schema**: Defined in [`backend/models/Group.js`](backend/models/Group.js).
    - **Stored Fields**: `name`, `description`, `currency`, `archived` (boolean), `inviteCode` (unique 6-character alphanumeric string), `createdBy` (ObjectId ref to `User`), and `members` array (each entry contains `user` ObjectId ref to `User`, `role`, `status`, and `joinedAt`).
 
 3. **Expense & Payment Data (`expenses` collection)**:
-   - **Schema**: Defined in [`backend/models/Expense.js`](file:///c:/Users/Jainik/Desktop/SplitMate%20Final/backend/models/Expense.js).
+   - **Schema**: Defined in [`backend/models/Expense.js`](backend/models/Expense.js).
    - **Stored Fields**: `group` (ObjectId ref to `Group`), `description` (title/label), `amount` (stored as decimal/number, manipulated in minor units/paise in financial operations), `category` (e.g. `'Food'`, `'Travel'`, `'Home'`), `paidBy` (ObjectId ref to `User`), `date` (Date object), `splitType` (`'equal'`, `'exact'`, or `'percentage'`), and `createdAt`.
 
 4. **Split Data Location**:
@@ -196,7 +203,7 @@ Every document is stored in specific MongoDB collections created automatically b
      - `amountOwed`: Numeric value representing that individual participant's owed portion of the total expense.
 
 5. **Settlement Data (`settlements` collection)**:
-   - **Schema**: Defined in [`backend/models/Settlement.js`](file:///c:/Users/Jainik/Desktop/SplitMate%20Final/backend/models/Settlement.js).
+   - **Schema**: Defined in [`backend/models/Settlement.js`](backend/models/Settlement.js).
    - **Stored Fields**: `group` (ObjectId ref to `Group`), `from` (ObjectId ref to payer `User`), `to` (ObjectId ref to receiver `User`), `amount` (numeric float), `settledAt` (timestamp), and `status` (`'pending'`, `'sent'`, `'completed'`, `'rejected'`).
    - When recorded as `'completed'`, backend calculations immediately offset member balances and simplify remaining debts.
 
@@ -251,7 +258,7 @@ An end-to-end integration test is included in the backend directory to verify al
 
 ```bash
 cd backend
-node test_api.js
+npm test
 ```
 
 Frontend production bundle verification:

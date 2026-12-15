@@ -21,6 +21,10 @@ const settlementSchema = new mongoose.Schema({
     required: true,
     min: 0.01,
   },
+  method: String,
+  note: String,
+  transactionRef: String,
+  requestKey: { type: String, unique: true, sparse: true, select: false },
   settledAt: {
     type: Date,
     default: Date.now,
@@ -32,4 +36,5 @@ const settlementSchema = new mongoose.Schema({
   },
 })
 
+settlementSchema.index({ group: 1, settledAt: -1 })
 module.exports = mongoose.model('Settlement', settlementSchema)

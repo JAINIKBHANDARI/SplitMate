@@ -1,19 +1,18 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../providers/auth";
-import { Skeleton } from "./ui";
+import { Failure, Skeleton } from "./ui";
 export function Protected() {
-  const { user, loading } = useAuth();
+  const { user, loading, me, signedOut } = useAuth();
   const location = useLocation();
-  if (loading)
-    return (
-      <div className="mx-auto max-w-5xl p-8">
-        <Skeleton className="h-12 w-52" />
-        <Skeleton className="mt-8 h-64" />
-      </div>
-    );
+  if (loading) return <Skeleton />;
+  if (me.error && me.error.status !== 401) return <Failure query={me} />;
   return user ? (
     <Outlet />
   ) : (
-    <Navigate to="/login" replace state={{ from: location.pathname }} />
+    <Navigate
+      to="/login"
+      replace
+      state={signedOut ? null : { from: location.pathname + location.search }}
+    />
   );
 }

@@ -20,36 +20,55 @@ const groupSchema = new mongoose.Schema({
   },
   inviteCode: {
     type: String,
-    default: () => Math.random().toString(36).substring(2, 8).toUpperCase(),
+    default: () => require('node:crypto').randomBytes(18).toString('hex'),
   },
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
     required: true,
   },
-  members: [{
-    user: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
+  members: [
+    {
+      user: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        required: true,
+      },
+      role: {
+        type: String,
+        default: 'member',
+      },
+      status: {
+        type: String,
+        default: 'active',
+      },
+      joinedAt: {
+        type: Date,
+        default: Date.now,
+      },
     },
-    role: {
-      type: String,
-      default: 'member',
+  ],
+  budgets: [{ month: String, category: String, amountMinor: Number }],
+  recurring: [
+    {
+      title: String,
+      category: String,
+      amountMinor: Number,
+      paidBy: mongoose.Schema.Types.ObjectId,
+      splitType: { type: String, enum: ['equal', 'exact', 'percentage', 'shares'] },
+      splits: [{ user: mongoose.Schema.Types.ObjectId, amountOwed: Number, input: Number }],
+      frequency: String,
+      interval: Number,
+      nextOccurrenceDate: Date,
+      reminderDaysBefore: Number,
+      status: String,
     },
-    status: {
-      type: String,
-      default: 'active',
-    },
-    joinedAt: {
-      type: Date,
-      default: Date.now,
-    },
-  }],
+  ],
   createdAt: {
     type: Date,
     default: Date.now,
   },
 })
 
+groupSchema.index({ 'members.user': 1 })
 module.exports = mongoose.model('Group', groupSchema)

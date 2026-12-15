@@ -1,78 +1,50 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "react-router-dom";
-import { api } from "../lib/api";
-const AuthContext = createContext({
-  loading: true,
-  authLoading: true,
-  isAuthenticated: false,
-  login: async () => undefined,
-  register: async () => undefined,
-  logout: async () => undefined,
-  refreshUser: async () => undefined,
-  refresh: async () => undefined,
-  signOut: async () => undefined,
-});
-export function AuthProvider({ children }) {
+import { Outlet } from "react-router-dom";
+import { api, token, saveToken } from "../lib/api";
+
+const AuthContext = createContext(null);
+export function AuthProvider() {
   const client = useQueryClient();
-  const location = useLocation();
-  const hasToken =
-    typeof window !== "undefined" &&
-    Boolean(localStorage.getItem("splitmate_token"));
-  const shouldRestore = Boolean(hasToken);
-  const query = useQuery({
-    queryKey: ["auth", "me"],
+  const [active, setActive] = useState(token);
+  const [signedOut, mark] = useState(false);
+  const me = useQuery({
+    queryKey: ["auth"],
     queryFn: () => api.get("/auth/me"),
-    enabled: shouldRestore,
+    enabled: !!active,
     retry: false,
-    staleTime: 5 * 60_000,
+    staleTime: 300000,
   });
-  const signOut = async () => {
-    try {
-      await api.post("/auth/logout");
-    } catch {
-      // Ignore network errors on logout
+  useEffect(() => {
+    function sync(e) {
+      if (e.key === "splitmate_token" || e.key === null) {
+        client.clear();
+        setActive(token());
+      }
     }
-    localStorage.removeItem("splitmate_token");
-    client.setQueryData(["auth", "me"], undefined);
-  };
-  const refreshUser = async () => {
-    const res = await query.refetch();
-    return res.data;
-  };
-  const login = async (body) => {
-    const data = await api.post("/auth/login", body);
-    if (data?.token) {
-      localStorage.setItem("splitmate_token", data.token);
-    }
-    client.setQueryData(["auth", "me"], data);
-    return data;
-  };
-  const register = async (body) => {
-    const data = await api.post("/auth/signup", body);
-    if (data?.token) {
-      localStorage.setItem("splitmate_token", data.token);
-    }
-    client.setQueryData(["auth", "me"], data);
-    return data;
-  };
-  const authLoading = shouldRestore && query.isLoading;
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [client]);
+  function accept(data, remember = true) {
+    if (!data.token || !data.user) throw new Error("Unable to start your session.");
+    saveToken(data.token, remember);
+    client.clear();
+    client.setQueryData(["auth"], { user: data.user });
+    mark(false);
+    setActive(data.token);
+  }
+  function signOut() {
+    saveToken(null);
+    mark(true);
+    setActive(null);
+    client.clear();
+  }
+  const user = active ? me.data?.user : null;
   return (
     <AuthContext.Provider
-      value={{
-        user: query.data?.user,
-        isAuthenticated: Boolean(query.data?.user),
-        loading: authLoading,
-        authLoading,
-        login,
-        register,
-        logout: signOut,
-        refresh: refreshUser,
-        refreshUser,
-        signOut,
-      }}
+      value={{ signedOut, user, accept, signOut, me, loading: !!active && me.isLoading }}
     >
-      {children}
+      <Outlet />
     </AuthContext.Provider>
   );
 }

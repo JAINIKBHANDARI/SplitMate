@@ -15,7 +15,7 @@ export default {
       boxShadow: { soft: "var(--shadow-card)", float: "var(--shadow-modal)" },
       borderRadius: { "2xl": "var(--radius-lg)", xl: "var(--radius-md)" },
       fontFamily: {
-        sans: ["Inter", "ui-sans-serif", "system-ui", "Segoe UI", "sans-serif"],
+        sans: ["Geist", "ui-sans-serif", "system-ui", "Segoe UI", "sans-serif"],
       },
     },
   },

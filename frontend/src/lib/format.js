@@ -1,9 +1,22 @@
-export const money = (minor, currency = "INR") =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 2,
-  }).format((Number(minor) || 0) / 100);
+const formats = new Map();
+export function money(minor, currency = "INR") {
+  if (!formats.has(currency)) {
+    try {
+      formats.set(
+        currency,
+        new Intl.NumberFormat("en-IN", {
+          style: "currency",
+          currency,
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }),
+      );
+    } catch {
+      return String(currency) + " " + (Number(minor) / 100).toFixed(2);
+    }
+  }
+  return formats.get(currency).format(Number(minor) / 100);
+}
 export const compactMoney = (minor, currency = "INR") =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -20,6 +33,7 @@ export const initials = (name) =>
     .toUpperCase();
 export const dateLabel = (value) =>
   new Intl.DateTimeFormat("en-IN", {
+    timeZone: "UTC",
     day: "numeric",
     month: "short",
     year: "numeric",

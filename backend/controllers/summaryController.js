@@ -28,10 +28,34 @@ const getLastSixMonths = () => {
 const getUserSummary = async (request, response) => {
   try {
     const userId = request.user._id
-    const groups = await Group.find({ 'members.user': userId }).populate('members.user', 'name email avatar')
+    const filter = { 'members.user': userId }
+    if (request.query.currency === 'INR') filter.$or = [{ currency: 'INR' }, { currency: { $exists: false } }]
+    else if (typeof request.query.currency === 'string') filter.currency = request.query.currency
+    const groups = await Group.find(filter)
+      .sort({ createdAt: -1 })
+      .populate('members.user', 'name email avatar')
+      .lean()
+    for (const group of groups) group.currency ||= 'INR'
     const groupIds = groups.map((group) => group._id)
-    const expenses = groupIds.length ? await Expense.find({ group: { $in: groupIds } }).sort({ date: -1 }).populate('paidBy', 'name email avatar') : []
-    const settlements = groupIds.length ? await Settlement.find({ group: { $in: groupIds } }).sort({ settledAt: -1 }).populate('from', 'name email').populate('to', 'name email') : []
+    const [expenses, settlements] = groupIds.length
+      ? await Promise.all([
+          Expense.find({ group: { $in: groupIds } })
+            .select('date amount description paidBy category group splits')
+            .sort({ date: -1, _id: -1 })
+            .lean(),
+          Settlement.find({ group: { $in: groupIds } })
+            .sort({ settledAt: -1 })
+            .lean(),
+        ])
+      : [[], []]
+    const byGroup = (rows) => {
+      const map = new Map(groupIds.map((id) => [String(id), []]))
+      for (const row of rows) map.get(String(row.group)).push(row)
+      return map
+    }
+    const expenseMap = byGroup(expenses)
+    const paymentMap = byGroup(settlements)
+    const groupMap = new Map(groups.map((g) => [String(g._id), g]))
     const paidByUser = expenses.filter((expense) => sameId(expense.paidBy?._id || expense.paidBy, userId))
     const categoryMap = new Map()
     const monthlyMap = new Map(getLastSixMonths().map((month) => [month.key, month]))
@@ -48,10 +72,12 @@ const getUserSummary = async (request, response) => {
     let totalOwedToUserCents = 0
 
     for (const group of groups) {
-      const groupExpenses = expenses.filter((expense) => sameId(expense.group, group._id))
-      const groupSettlements = settlements.filter((settlement) => sameId(settlement.group, group._id) && settlement.status === 'completed')
+      const groupExpenses = expenseMap.get(String(group._id))
+      const groupSettlements = paymentMap.get(String(group._id)).filter((s) => s.status === 'completed')
       const balanceMap = new Map(group.members.map((member) => [(member.user?._id || member.user).toString(), 0]))
-      calculateBalances(groupExpenses).forEach((balance) => balanceMap.set(balance.user, toCents(balance.netBalance)))
+      calculateBalances(groupExpenses).forEach((balance) =>
+        balanceMap.set(balance.user, toCents(balance.netBalance)),
+      )
 
       groupSettlements.forEach((settlement) => {
         const from = (settlement.from?._id || settlement.from).toString()
@@ -61,6 +87,8 @@ const getUserSummary = async (request, response) => {
       })
 
       const userBalance = balanceMap.get(userId.toString()) || 0
+      group.balanceMinor = userBalance
+      group.spentMinor = groupExpenses.reduce((sum, e) => sum + toCents(e.amount), 0)
       if (userBalance < 0) totalOwedCents += Math.abs(userBalance)
       if (userBalance > 0) totalOwedToUserCents += userBalance
     }
@@ -84,8 +112,7 @@ const getUserSummary = async (request, response) => {
     }))
 
     const topGroups = groups.map((g) => {
-      const gExpenses = expenses.filter((e) => sameId(e.group, g._id))
-      const totalMinor = gExpenses.reduce((sum, e) => sum + toCents(e.amount), 0)
+      const totalMinor = g.spentMinor
       return {
         id: g._id,
         _id: g._id,
@@ -99,12 +126,20 @@ const getUserSummary = async (request, response) => {
       title: e.description || e.title || 'Expense',
       category: e.category || 'Other',
       amountMinor: toCents(e.amount),
-      currency: 'INR',
-      groupId: groups.find((g) => sameId(g._id, e.group)) || { name: 'Group' },
+      currency: groupMap.get(String(e.group)).currency,
+      paidBy: e.paidBy,
+      groupId: groupMap.get(String(e.group)),
       createdAt: e.date || e.createdAt,
     }))
 
-    const pendingSettlements = settlements.slice(0, 5)
+    const pendingSettlements = await Settlement.populate(
+      settlements.filter((s) => ['sent', 'pending'].includes(s.status)),
+      { path: 'from to', select: 'name email' },
+    )
+    const shareMinor = expenses.reduce(
+      (sum, e) => sum + toCents(e.splits.find((row) => sameId(row.user, userId))?.amountOwed),
+      0,
+    )
 
     return response.status(200).json({
       totalPaid: totalPaidAmount,
@@ -118,17 +153,25 @@ const getUserSummary = async (request, response) => {
       summary: {
         totalSpentMinor: toCents(totalSpentAcrossGroups),
         yourPaidMinor: toCents(totalPaidAmount),
-        yourShareMinor: toCents(totalPaidAmount),
+        yourShareMinor: shareMinor,
         youOweMinor: toCents(totalOwedAmount),
         youAreOwedMinor: toCents(totalOwedToUserAmount),
-        activeGroups: groups.length,
+        activeGroups: groups.filter((group) => !group.archived).length,
       },
       recentExpenses: formattedRecent,
       topGroups,
       pendingSettlements,
       groups,
-      budgetStatus: [],
-      recurringDue: [],
+      budgetStatus: groups.flatMap((group) => (group.budgets || []).map((b) => ({ ...b, group: group._id }))),
+      recurringDue: groups.flatMap((group) =>
+        (group.recurring || [])
+          .filter(
+            (r) =>
+              r.status === 'active' &&
+              r.nextOccurrenceDate.getTime() - r.reminderDaysBefore * 86400000 <= Date.now(),
+          )
+          .map((r) => ({ ...r, group: group._id })),
+      ),
     })
   } catch (error) {
     console.error(`Summary lookup failed: ${error.message}`)

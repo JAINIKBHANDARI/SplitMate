@@ -14,9 +14,22 @@ const userSchema = new mongoose.Schema({
     lowercase: true,
     trim: true,
   },
+  googleSub: { type: String, select: false, unique: true, sparse: true },
+  googleLinked: { type: Boolean, default: false },
+  hasPassword: { type: Boolean, default: true },
+  sessionVersion: { type: Number, default: 0 },
+  phone: String,
+  notificationPreferences: {
+    emailInvites: Boolean,
+    recurringReminders: Boolean,
+    budgetAlerts: Boolean,
+    settlementUpdates: Boolean,
+  },
   password: {
     type: String,
-    required: true,
+    required() {
+      return !this.googleLinked
+    },
     minlength: 6,
     select: false,
   },
@@ -63,6 +76,7 @@ userSchema.pre('save', async function hashPassword() {
 })
 
 userSchema.methods.comparePassword = function comparePassword(candidatePassword) {
+  if (!this.password || typeof candidatePassword !== 'string') return false
   return bcrypt.compare(candidatePassword, this.password)
 }
 
@@ -70,6 +84,10 @@ userSchema.set('toJSON', {
   transform: (document, returnedUser) => {
     delete returnedUser.password
     delete returnedUser.__v
+    delete returnedUser.googleSub
+    delete returnedUser.resetPasswordToken
+    delete returnedUser.resetPasswordExpires
+    delete returnedUser.sessionVersion
     if (!returnedUser.avatarColor) returnedUser.avatarColor = '#5045d8'
     if (!returnedUser.defaultCurrency) returnedUser.defaultCurrency = 'INR'
   },

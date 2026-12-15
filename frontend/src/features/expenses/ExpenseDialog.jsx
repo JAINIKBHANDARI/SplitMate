@@ -1,550 +1,373 @@
-import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Check, Upload } from "lucide-react";
-import { api, ApiError } from "../../lib/api";
-import { fieldErrorsFrom, focusFirstInvalid } from "../../lib/formErrors";
+import { useRef, useState } from "react";
+import {
+  Car,
+  Clapperboard,
+  HeartPulse,
+  House,
+  Lightbulb,
+  Paperclip,
+  ReceiptText,
+  ShoppingBag,
+  Utensils,
+} from "lucide-react";
+import { Actions, Choice, Dialog, Field, Notice, Select } from "../../components/ui";
+import { api, writeKey } from "../../lib/api";
+import { categories, formData, minor, nameOf, people, today, useSave } from "../../lib/data";
 import { money } from "../../lib/format";
-import { Button, Modal } from "../../components/ui";
+import { nextDate, preview } from "../../lib/split";
+import { useAuth } from "../../providers/auth";
 
-export function ExpenseDialog({ group, members, open, onClose, expense = null }) {
-  const people = useMemo(
-    () =>
-      members
-        .filter((member) => member.status === "active" && member.userId)
-        .map((member) => ({
-          id: member.userId._id ?? member.userId.id,
-          name: member.userId.name,
-        })),
-    [members],
-  );
-
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState("Food");
-  const [paidBy, setPaidBy] = useState("");
-  const [splitType, setSplitType] = useState("equal");
-  const [expenseDate, setExpenseDate] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
-  const [rows, setRows] = useState([]);
-  const [error, setError] = useState("");
-  const [fieldErrors, setFieldErrors] = useState({});
-  const [receiptFile, setReceiptFile] = useState(null);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [recurringEnabled, setRecurringEnabled] = useState(false);
-  const [recurringFrequency, setRecurringFrequency] = useState("monthly");
-  const client = useQueryClient();
-
-  useEffect(() => {
-    if (!open) return;
-    if (expense) {
-      setTitle(expense.title || expense.description || "");
-      const minorVal =
-        expense.amountMinor !== undefined
-          ? expense.amountMinor
-          : Math.round(Number(expense.amount || 0) * 100);
-      setAmount(minorVal ? (minorVal / 100).toFixed(2) : "");
-      setCategory(expense.category || "Food");
-      const payerId =
-        expense.paidBy?._id ??
-        expense.paidBy?.id ??
-        (typeof expense.paidBy === "string" ? expense.paidBy : people[0]?.id ?? "");
-      setPaidBy(payerId);
-      const sType = expense.splitType || "equal";
-      setSplitType(sType);
-
-      const d = expense.expenseDate || expense.date;
-      if (d) {
-        try {
-          setExpenseDate(new Date(d).toISOString().slice(0, 10));
-        } catch {
-          setExpenseDate(new Date().toISOString().slice(0, 10));
-        }
-      } else {
-        setExpenseDate(new Date().toISOString().slice(0, 10));
-      }
-
-      if (Array.isArray(expense.splits) && expense.splits.length > 0) {
-        const splitMap = new Map();
-        expense.splits.forEach((s) => {
-          const uId =
-            s.user?._id ??
-            s.user?.id ??
-            (typeof s.user === "string" ? s.user : null);
-          if (uId) splitMap.set(uId.toString(), s);
-        });
-        setRows(
-          people.map((person) => {
-            const sp = splitMap.get(person.id?.toString());
-            const included = Boolean(sp);
-            const val = sp
-              ? Number(
-                  sp.amountOwed !== undefined
-                    ? sp.amountOwed
-                    : sp.shareMinor
-                      ? sp.shareMinor / 100
-                      : 1,
-                )
-              : 1;
-            return {
-              userId: person.id,
-              name: person.name,
-              included,
-              value: val,
-            };
-          }),
-        );
-      } else if (
-        Array.isArray(expense.participants) &&
-        expense.participants.length > 0
-      ) {
-        const partMap = new Map();
-        expense.participants.forEach((p) => {
-          const uId =
-            p.userId?._id ??
-            p.userId?.id ??
-            (typeof p.userId === "string" ? p.userId : null);
-          if (uId) partMap.set(uId.toString(), p);
-        });
-        setRows(
-          people.map((person) => {
-            const p = partMap.get(person.id?.toString());
-            const included = p ? p.included !== false : true;
-            let val = 1;
-            if (p) {
-              if (sType === "exact")
-                val = p.shareMinor !== undefined ? p.shareMinor / 100 : (p.value ?? 0);
-              else if (sType === "percentage")
-                val = p.percentage ?? p.value ?? 0;
-              else if (sType === "shares")
-                val = p.weight ?? p.value ?? 1;
-            }
-            return {
-              userId: person.id,
-              name: person.name,
-              included,
-              value: val,
-            };
-          }),
-        );
-      } else {
-        setRows(
-          people.map((person) => ({
-            userId: person.id,
-            name: person.name,
-            included: true,
-            value: 1,
-          })),
-        );
-      }
-    } else {
-      setTitle("");
-      setAmount("");
-      setCategory("Food");
-      setPaidBy(people[0]?.id ?? "");
-      setSplitType("equal");
-      setExpenseDate(new Date().toISOString().slice(0, 10));
-      setRows(
-        people.map((person) => ({
-          userId: person.id,
-          name: person.name,
-          included: true,
-          value: 1,
-        })),
-      );
-    }
-    setError("");
-    setFieldErrors({});
-    setReceiptFile(null);
-    setUploadProgress(0);
-    setRecurringEnabled(false);
-  }, [open, expense, people]);
-
-  const active = rows.filter((row) => row.included);
-  const minor = Math.round(Number(amount || 0) * 100);
-  const shares = useMemo(() => {
-    if (!minor || !active.length) return [];
-    if (splitType === "equal") {
-      const base = Math.floor(minor / active.length);
-      return active.map((row, index) => ({
-        ...row,
-        share: base + (index < minor % active.length ? 1 : 0),
-      }));
-    }
-    if (splitType === "exact")
-      return active.map((row) => ({
-        ...row,
-        share: Math.round(row.value * 100),
-      }));
-    const total = active.reduce((sum, row) => sum + row.value, 0);
-    return active.map((row) => ({
-      ...row,
-      share: total ? Math.round((minor * row.value) / total) : 0,
-    }));
-  }, [minor, active, splitType]);
-
-  const mutation = useMutation({
-    mutationFn: () => {
-      const payload = {
-        title,
-        description: title,
-        amountMinor: minor,
-        amount: Number((minor / 100).toFixed(2)),
-        category,
-        paidBy,
-        splitType,
-        expenseDate: new Date(expenseDate),
-        date: new Date(expenseDate),
-        recurring: recurringEnabled
-          ? {
-              enabled: true,
-              frequency: recurringFrequency,
-              interval: 1,
-              startDate: new Date(expenseDate),
-              reminderDaysBefore: 1,
-            }
-          : undefined,
-        participants: rows.map((row) => ({
-          userId: row.userId,
-          included: row.included,
-          ...(splitType === "exact"
-            ? { shareMinor: Math.round(row.value * 100) }
-            : splitType === "percentage"
-              ? { percentage: row.value }
-              : splitType === "shares"
-                ? { weight: row.value }
-                : {}),
-        })),
-        splits: rows
-          .filter((r) => r.included)
-          .map((row) => ({
-            user: row.userId,
-            amountOwed:
-              splitType === "exact"
-                ? Number(row.value)
-                : splitType === "percentage"
-                  ? Number(row.value)
-                  : undefined,
-          })),
-      };
-
-      if (expense?._id) {
-        return api.patch(`/groups/${group._id}/expenses/${expense._id}`, payload);
-      }
-      return api.post(`/groups/${group._id}/expenses`, payload);
-    },
-    onSuccess: async (data) => {
-      const savedExpenseId = data?.expense?._id || expense?._id;
-      if (receiptFile && savedExpenseId) {
-        const formData = new FormData();
-        formData.append("file", receiptFile);
-        formData.append("caption", "Receipt");
-        try {
-          await api.upload(
-            `/attachments/expense/${savedExpenseId}`,
-            formData,
-            (event) => {
-              if (event.total)
-                setUploadProgress(Math.round((event.loaded / event.total) * 100));
-            },
-          );
-        } catch (e) {
-          console.warn("Attachment upload warning:", e);
-        }
-      }
-      client.invalidateQueries({ queryKey: ["group", group._id] });
-      client.invalidateQueries({ queryKey: ["expenses", group._id] });
-      client.invalidateQueries({ queryKey: ["balances", group._id] });
-      client.invalidateQueries({ queryKey: ["recurring", group._id] });
-      client.invalidateQueries({ queryKey: ["activity", group._id] });
-      client.invalidateQueries({ queryKey: ["dashboard"] });
-      client.invalidateQueries({ queryKey: ["settlements"] });
-      onClose();
-    },
-    onError: (issue) => {
-      const nextFieldErrors =
-        issue instanceof ApiError ? fieldErrorsFrom(issue) : {};
-      setFieldErrors(nextFieldErrors);
-      setError(
-        issue instanceof ApiError ? issue.message : "Could not save expense.",
-      );
-    },
-  });
-  const change = (id, update) =>
-    setRows((current) =>
-      current.map((row) => (row.userId === id ? { ...row, ...update } : row)),
-    );
+export function ExpenseMark({ category }) {
+  const index = categories.indexOf(category);
+  const Icon =
+    [Utensils, Car, House, Lightbulb, Clapperboard, ShoppingBag, HeartPulse][index] || ReceiptText;
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={expense ? "Edit expense" : "Add expense"}
-    >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          setError("");
-          const localErrors = validateExpense({
-            title,
-            minor,
-            paidBy,
-            splitType,
-            active,
-            shares,
+    <span className={"tile category-" + index}>
+      <Icon />
+    </span>
+  );
+}
+export function Amount({ currency, value, setValue }) {
+  const symbol = money(0, currency).replace(/[0-9.,\s]/g, "");
+  return (
+    <label className="amount-field">
+      <span>Amount · {currency}</span>
+      <span style={{ "--digits": Math.max(6, value.length + 2) }}>
+        <span aria-hidden="true">{symbol}</span>
+        <input
+          aria-label="Amount"
+          type="text"
+          name="amount"
+          inputMode="decimal"
+          autoComplete="off"
+          data-focus
+          placeholder="0.00"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          required
+        />
+      </span>
+    </label>
+  );
+}
+const readFile = (file) =>
+  new Promise((resolve, reject) => {
+    if (file.size > 2 * 1024 * 1024) return reject(new Error("Receipt exceeds 2 MB."));
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Could not read this file."));
+    reader.readAsDataURL(file);
+  });
+export function ExpenseDialog({ groups, group: single, expense, close, rule }) {
+  const [draftAmount, rememberAmount] = useState("");
+  const [id, select] = useState((single || groups[0])._id);
+  const group = single || groups.find((g) => g._id === id);
+  const [busy, lock] = useState(false);
+  return (
+    <Dialog title={expense ? "Edit expense" : "Add expense"} onClose={close} busy={busy}>
+      <ExpenseForm
+        key={id}
+        {...{ groups, group, select, expense, close, rule, lock, draftAmount, rememberAmount }}
+      />
+    </Dialog>
+  );
+}
+function ExpenseForm({
+  groups,
+  group,
+  select,
+  expense,
+  close,
+  rule,
+  lock,
+  draftAmount,
+  rememberAmount,
+}) {
+  const { user } = useAuth();
+  const [initialAmount, change] = useState(() =>
+    expense || rule ? String((expense || rule).amountMinor / 100) : "",
+  );
+  const amount = groups ? draftAmount : initialAmount;
+  const legacy = expense?.splitType === "percentage" && expense.splits.some((s) => s.input == null);
+  const [method, setMethod] = useState(
+    legacy ? "exact" : expense?.splitType || rule?.splitType || "equal",
+  );
+  const [rows, update] = useState(() => {
+    const members = people(group);
+    const original = expense?.splits || rule?.splits || [];
+    const userId = (s) => s.user?._id || s.user;
+    const order = [...new Set([...original.map(userId), ...members.map((u) => u._id)])];
+    return order
+      .map((id) => {
+        const person = members.find((u) => u._id === id);
+        const row = original.find((s) => userId(s) === id);
+        return {
+          person,
+          id,
+          included: !original.length || !!row,
+          value: row ? String(row.input ?? row.amountOwed) : "",
+        };
+      })
+      .filter((r) => r.person);
+  });
+  const [recur, repeat] = useState(false);
+  const [file, attach] = useState(null);
+  const [error, report] = useState("");
+  const [headers] = useState(writeKey);
+  const guard = useRef(false);
+  const active = rows.filter((r) => r.included);
+  const total = minor(amount);
+  const result = preview(total, method, active);
+  const path = "/groups/" + group._id;
+  const [warning, warn] = useState("");
+  const save = useSave(
+    async (fields) => {
+      const payload = {
+        ruleId: rule?._id,
+        occurrence: rule?.nextOccurrenceDate,
+        title: fields.title,
+        category: fields.category,
+        paidBy: fields.paidBy,
+        expenseDate: fields.date,
+        amountMinor: total,
+        splitType: method,
+        note: fields.note,
+        splits: active.map((r) => ({
+          user: r.id,
+          amountOwed: method === "equal" ? undefined : Number(r.value),
+        })),
+      };
+      // Older percentage records contain only the allocated amounts. A metadata edit
+      // should keep the original split type when no allocation has changed.
+      if (
+        legacy &&
+        method === "exact" &&
+        total === expense.amountMinor &&
+        active.length === expense.splits.length &&
+        active.every(
+          (r, i) =>
+            r.id === expense.splits[i].user?._id &&
+            minor(r.value) === Math.round(expense.splits[i].amountOwed * 100),
+        )
+      ) {
+        delete payload.splits;
+        delete payload.splitType;
+      }
+      if (file) payload.receipt = await readFile(file);
+      if (expense) await api.patch(path + "/expenses/" + expense._id, payload);
+      else await api.post(path + "/expenses", payload, { headers });
+      try {
+        if (recur)
+          await api.post(path + "/recurring", {
+            ...payload,
+            receipt: undefined,
+            frequency: fields.frequency,
+            interval: Number(fields.interval),
+            startDate: nextDate(fields.date, fields.frequency, Number(fields.interval)),
           });
-          if (Object.keys(localErrors).length) {
-            setFieldErrors(localErrors);
-            setError(localErrors.form || "Validation failed");
-            focusFirstInvalid(event.currentTarget, localErrors);
-            return;
-          }
-          setFieldErrors({});
-          mutation.mutate();
+        if (rule)
+          await api.patch(path + "/recurring/" + rule._id, {
+            status: "active",
+            nextOccurrenceDate: nextDate(rule.nextOccurrenceDate, rule.frequency, rule.interval),
+          });
+      } catch {
+        return "Expense saved, but the recurring schedule could not be updated. Check Recurring before adding it again.";
+      }
+    },
+    (message) => {
+      if (message) warn(message);
+      else close();
+    },
+  );
+  function submit(e) {
+    e.preventDefault();
+    if (guard.current) return;
+    const fields = formData(e.currentTarget);
+    if (result.error || !fields.title.trim()) {
+      report(result.error || "Enter a description.");
+      return;
+    }
+    guard.current = true;
+    lock(true);
+    report("");
+    save.mutate(fields, {
+      onSettled: () => {
+        guard.current = false;
+        lock(false);
+      },
+    });
+  }
+  const patch = (id, changes) => {
+    update(rows.map((r) => (r.id === id ? { ...r, ...changes } : r)));
+    report("");
+  };
+  if (warning) return <Notice>{warning}</Notice>;
+  return (
+    <form className="stack expense-form" onSubmit={submit}>
+      <Amount
+        currency={group.currency}
+        value={amount}
+        setValue={(v) => {
+          if (groups) rememberAmount(v);
+          else change(v);
+          report("");
         }}
-        className="space-y-5"
-      >
-        <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">
-              What was it?
-            </span>
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              name="title"
-              className={`field ${fieldErrors.title ? "border-rose-500" : ""}`}
-              placeholder="Dinner at Blue Tokai"
-              autoFocus
-              aria-invalid={Boolean(fieldErrors.title)}
-            />
-            {fieldErrors.title && (
-              <small className="mt-1.5 block text-sm text-rose-600">
-                {fieldErrors.title}
-              </small>
-            )}
-          </label>
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">Amount</span>
-            <div className="relative">
-              <span className="absolute left-3 top-3 text-sm text-slate-400">
-                ₹
-              </span>
-              <input
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                name="amount"
-                className={`field pl-7 ${fieldErrors.amountMinor || fieldErrors.amount ? "border-rose-500" : ""}`}
-                inputMode="decimal"
-                placeholder="0.00"
-                aria-invalid={Boolean(fieldErrors.amountMinor || fieldErrors.amount)}
-              />
-            </div>
-            {(fieldErrors.amountMinor || fieldErrors.amount) && (
-              <small className="mt-1.5 block text-sm text-rose-600">
-                {fieldErrors.amountMinor || fieldErrors.amount}
-              </small>
-            )}
-          </label>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">Paid by</span>
-            <select
-              value={paidBy}
-              onChange={(event) => setPaidBy(event.target.value)}
-              name="paidBy"
-              className={`field ${fieldErrors.paidBy ? "border-rose-500" : ""}`}
-              aria-invalid={Boolean(fieldErrors.paidBy)}
-            >
-              {people.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.name}
-                </option>
-              ))}
-            </select>
-            {fieldErrors.paidBy && (
-              <small className="mt-1.5 block text-sm text-rose-600">
-                {fieldErrors.paidBy}
-              </small>
-            )}
-          </label>
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">Category</span>
-            <select
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-              className="field"
-            >
-              {[
-                "Food",
-                "Travel",
-                "Home",
-                "Utilities",
-                "Entertainment",
-                "Shopping",
-                "Health",
-                "Other",
-              ].map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="mb-1.5 block text-sm font-semibold">Date</span>
-            <input
-              type="date"
-              value={expenseDate}
-              onChange={(event) => setExpenseDate(event.target.value)}
-              className="field"
-            />
-          </label>
-        </div>
-        <div>
-          <span className="mb-2 block text-sm font-semibold">Split</span>
-          <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-white/5">
-            {["equal", "exact", "percentage", "shares"].map((type) => (
-              <button
-                type="button"
-                onClick={() => setSplitType(type)}
-                key={type}
-                className={`rounded-lg px-2 py-2 text-xs font-semibold capitalize ${splitType === type ? "bg-white text-violet shadow-sm dark:bg-white/15 dark:text-white" : "text-slate-500"}`}
-              >
-                {type === "shares" ? "Shares" : type}
-              </button>
+      />
+      {groups?.length > 1 && (
+        <Select
+          label="Group"
+          value={group._id}
+          disabled={save.isPending}
+          onChange={(e) => select(e.target.value)}
+        >
+          {groups.map((g) => (
+            <option key={g._id} value={g._id}>
+              {g.name}
+            </option>
+          ))}
+        </Select>
+      )}
+      <Field
+        name="title"
+        label="Description"
+        placeholder="Dinner at Blue Tokai"
+        defaultValue={expense?.title || rule?.title}
+        required
+      />
+      <div className="fields">
+        <Select
+          label="Paid by"
+          name="paidBy"
+          defaultValue={expense?.paidBy?._id || rule?.paidBy || user._id}
+        >
+          {people(group).map((p) => (
+            <option key={p._id} value={p._id}>
+              {nameOf(p, user)}
+            </option>
+          ))}
+        </Select>
+        <Select
+          label="Category"
+          name="category"
+          defaultValue={expense?.category || rule?.category || "Food"}
+        >
+          {[...new Set([...categories, expense?.category, rule?.category])]
+            .filter(Boolean)
+            .map((c) => (
+              <option key={c}>{c}</option>
             ))}
-          </div>
-        </div>
-        <div className="rounded-2xl border p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-sm font-semibold">Split with</span>
-            <span className="text-xs text-slate-500">
-              {active.length} people
-            </span>
-          </div>
-          {rows.map((row) => (
-            <div key={row.userId} className="flex items-center gap-3 py-2">
-              <button
-                type="button"
-                onClick={() => change(row.userId, { included: !row.included })}
-                className={`grid size-5 place-items-center rounded-md border ${row.included ? "border-violet bg-violet text-white" : "bg-transparent"}`}
-              >
-                {row.included && <Check className="size-3" />}
-              </button>
-              <span className="flex-1 text-sm font-medium">{row.name}</span>
-              {splitType !== "equal" && (
+        </Select>
+        <Field
+          label="Date"
+          name="date"
+          type="date"
+          required
+          defaultValue={(expense?.expenseDate || rule?.nextOccurrenceDate || today()).slice(0, 10)}
+        />
+        <Field
+          label="Note (optional)"
+          name="note"
+          placeholder="Add details"
+          defaultValue={expense?.note}
+        />
+      </div>
+      <fieldset className="participants">
+        <legend>
+          Split between {active.length} {active.length === 1 ? "person" : "people"}
+        </legend>
+        <Choice
+          label="Split method"
+          options={{ equal: "Equal", exact: "Exact", percentage: "Percent", shares: "Shares" }}
+          value={method}
+          onChange={(m) => {
+            setMethod(m);
+            report("");
+            update(rows.map((r) => ({ ...r, value: m === "shares" ? "1" : "" })));
+          }}
+        />
+        {legacy && (
+          <small>
+            This older bill saved amounts only. Edit the exact shares or enter new percentages.
+          </small>
+        )}
+        {rows.map((r) => {
+          const name = nameOf(r.person, user);
+          const i = active.indexOf(r);
+          const unit =
+            method === "percentage" ? "%" : method === "shares" ? "shares" : group.currency;
+          return (
+            <div className="participant" key={r.id}>
+              <label className="check grow">
                 <input
-                  disabled={!row.included}
-                  value={row.value}
-                  onChange={(event) =>
-                    change(row.userId, { value: Number(event.target.value) })
-                  }
-                  type="number"
-                  name={`split-${row.userId}`}
-                  min="0"
-                  step={splitType === "exact" ? ".01" : ".01"}
-                  className="w-20 rounded-lg border bg-transparent px-2 py-1 text-right text-sm"
+                  type="checkbox"
+                  checked={r.included}
+                  onChange={(e) => patch(r.id, { included: e.target.checked })}
+                />
+                {name}
+              </label>
+              {method !== "equal" && r.included && (
+                <input
+                  className="field"
+                  aria-label={name + " " + unit}
+                  inputMode="decimal"
+                  placeholder={unit}
+                  value={r.value}
+                  onChange={(e) => patch(r.id, { value: e.target.value })}
                 />
               )}
-              <span className="w-20 text-right text-sm font-semibold">
-                {money(
-                  shares.find((share) => share.userId === row.userId)?.share ??
-                    0,
-                  group.currency,
-                )}
+              <span className="share">
+                {i >= 0 && result.parts ? money(result.parts[i], group.currency) : "—"}
               </span>
             </div>
-          ))}
-          {fieldErrors.participants && (
-            <small className="mt-2 block text-sm text-rose-600">
-              {fieldErrors.participants}
-            </small>
+          );
+        })}
+        {amount && result.error && !error && <small aria-live="polite">{result.error}</small>}
+      </fieldset>
+      <details className="extras">
+        <summary>
+          <Paperclip />
+          Receipt{!rule && !expense ? " & recurring options" : ""}
+        </summary>
+        <div className="stack">
+          <Field
+            type="file"
+            label="Receipt (PNG, JPEG or PDF up to 2 MB)"
+            accept="image/jpeg,image/png,application/pdf"
+            onChange={(e) => attach(e.target.files[0])}
+          />
+          {!rule && !expense && (
+            <label className="check">
+              <input type="checkbox" checked={recur} onChange={(e) => repeat(e.target.checked)} />
+              Make recurring
+            </label>
           )}
-        </div>
-        <div className="grid gap-3 rounded-2xl border p-3">
-          <label className="flex items-center gap-3 text-sm font-semibold">
-            <input
-              type="checkbox"
-              checked={recurringEnabled}
-              onChange={(event) => setRecurringEnabled(event.target.checked)}
-            />
-            <CalendarClock className="size-4 text-violet" />
-            Make recurring
-          </label>
-          {recurringEnabled && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label>
-                <span className="mb-1.5 block text-sm font-semibold">
-                  Frequency
-                </span>
-                <select
-                  value={recurringFrequency}
-                  onChange={(event) => setRecurringFrequency(event.target.value)}
-                  className="field"
-                >
+          {recur && (
+            <>
+              <div className="fields">
+                <Select label="Frequency" name="frequency" defaultValue="monthly">
                   <option value="weekly">Weekly</option>
                   <option value="monthly">Monthly</option>
                   <option value="custom">Custom days</option>
-                </select>
-              </label>
-              <p className="self-end rounded-xl bg-violet/5 p-3 text-xs text-slate-500">
-                Future occurrences will be generated by the server cron.
-              </p>
-            </div>
+                </Select>
+                <Field
+                  label="Interval"
+                  name="interval"
+                  type="number"
+                  required
+                  defaultValue={1}
+                  min={1}
+                  max={365}
+                />
+              </div>
+              <small>
+                The next bill will use this split. Review and confirm each expense before it counts.
+              </small>
+            </>
           )}
         </div>
-        <label className="block rounded-2xl border p-3">
-          <span className="mb-2 flex items-center gap-2 text-sm font-semibold">
-            <Upload className="size-4 text-violet" />
-            Receipt or payment proof
-          </span>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp,application/pdf"
-            onChange={(event) => setReceiptFile(event.target.files?.[0] ?? null)}
-            className="field"
-          />
-          {receiptFile && (
-            <p className="mt-2 text-xs text-slate-500">
-              {receiptFile.name}
-              {uploadProgress ? ` - ${uploadProgress}% uploaded` : ""}
-            </p>
-          )}
-        </label>
-        {error && (
-          <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-600 dark:bg-rose-500/10">
-            {fieldErrors.form || error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2 border-t pt-4">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button loading={mutation.isPending} type="submit">
-            {expense ? "Save changes" : "Add expense"}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+      </details>
+      <Notice error={error} />
+      <Actions cancel={close} save={save} label={expense ? "Save changes" : "Save expense"} />
+    </form>
   );
-}
-
-function validateExpense({ title, minor, paidBy, splitType, active, shares }) {
-  const errors = {};
-  if (!title.trim()) errors.title = "Description is required.";
-  if (!Number.isSafeInteger(minor) || minor <= 0)
-    errors.amount = "Amount must be greater than zero.";
-  if (!paidBy) errors.paidBy = "Choose who paid.";
-  if (!active.length) errors.participants = "Select at least one participant.";
-  const totalShare = shares.reduce((sum, row) => sum + row.share, 0);
-  if (splitType === "exact" && totalShare !== minor)
-    errors.participants = "Exact split amounts must equal the total expense.";
-  const totalPercent = active.reduce((sum, row) => sum + Number(row.value || 0), 0);
-  if (splitType === "percentage" && Math.abs(totalPercent - 100) > 0.0001)
-    errors.participants = "Percentage split must total 100%.";
-  if (
-    splitType === "shares" &&
-    active.some((row) => !Number.isFinite(row.value) || Number(row.value) <= 0)
-  )
-    errors.participants = "Shares must be positive.";
-  return errors;
 }

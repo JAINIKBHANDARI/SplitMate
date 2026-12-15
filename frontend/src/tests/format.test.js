@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { money } from "../lib/format";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { money } from "../lib/format.js";
 describe("money formatter", () => {
   it("formats minor units without floating point drift", () =>
-    expect(money(12345, "INR")).toContain("123.45"));
+    assert.ok(money(12345, "INR").includes("123.45")));
 });
