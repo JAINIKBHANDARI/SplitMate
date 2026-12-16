@@ -32,7 +32,7 @@ test("landing anchors stay below the header on navigation and resize", async ({
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
   }
-  for (const id of ["how-it-works", "dashboard-preview", "contact", "home", "features"]) {
+  for (const id of ["how-it-works", "dashboard-preview", "home", "features"]) {
     if (isMobile) await menu.click();
     await page.locator(`.section-links a[href="#${id}"]`).click();
     await aligned(id);
@@ -58,4 +58,19 @@ test("landing anchors stay below the header on navigation and resize", async ({
     "scrollWidth",
     page.viewportSize().width,
   );
+});
+
+test("the footer links to the privacy policy without email prompts", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
+  await expect(page.getByText(/^(Contact|Email us)$/i)).toHaveCount(0);
+  await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+  await page.getByRole("link", { name: "Privacy Policy" }).click();
+  await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Google Sign-In" })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/hello@splitmate|\bUPI\b/i);
+  await page.getByRole("link", { name: "Terms of use" }).click();
+  await expect(page).toHaveURL(/\/terms$/);
+  await expect(page.locator("main")).not.toContainText("hello@splitmate.app");
+  await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
 });

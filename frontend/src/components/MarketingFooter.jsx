@@ -18,12 +18,9 @@ export function MarketingFooter() {
           Service status
         </a>
       </nav>
-      <nav aria-label="Support">
-        <Link to="/privacy">Privacy</Link>
+      <nav aria-label="Legal">
+        <Link to="/privacy">Privacy Policy</Link>
         <Link to="/terms">Terms of use</Link>
-        <a href="mailto:hello@splitmate.app?subject=Data%20request">Data request</a>
-        <a href="mailto:hello@splitmate.app?subject=SplitMate%20feedback">Send feedback</a>
-        <a href="mailto:hello@splitmate.app">hello@splitmate.app</a>
       </nav>
     </footer>
   );

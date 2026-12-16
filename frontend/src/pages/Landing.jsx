@@ -12,7 +12,6 @@ import {
   Heart,
   Home,
   LayoutDashboard,
-  Mail,
   Monitor,
   Moon,
   Plane,
@@ -68,7 +67,6 @@ const navItems = [
   { label: "Features", href: "#features" },
   { label: "How It Works", href: "#how-it-works" },
   { label: "Dashboard", href: "#dashboard-preview" },
-  { label: "Contact", href: "#contact" },
 ];
 
 const featureGroups = [
@@ -1119,25 +1117,21 @@ function StarMark() {
 
 function FinalCtaSection() {
   return (
-    <section id="contact" className="landing-section px-5 sm:px-7">
+    <section id="get-started" className="landing-section px-5 sm:px-7">
       <div className="mx-auto max-w-7xl">
         <div className="overflow-hidden rounded-lg border border-[var(--landing-border)] bg-[var(--landing-surface)] px-6 py-12 shadow-[0_28px_100px_var(--landing-shadow-strong)] sm:px-10 sm:py-16">
           <div className="mx-auto max-w-3xl text-center">
             <Friends />
-            <p className="landing-eyebrow justify-center">Contact</p>
             <h2 className="mt-5 text-4xl font-black leading-tight sm:text-6xl">
               Ready to{" "}
               <em className="instrument-serif font-normal text-[var(--landing-success)]">split?</em>
             </h2>
             <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-[var(--landing-muted)]">
-              Start a group, or get in touch if you have a question.
+              Create a group, invite your friends and split your first expense.
             </p>
             <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
               <CtaLink to="/signup" icon={ArrowRight}>
                 Get Started
-              </CtaLink>
-              <CtaLink href="mailto:hello@splitmate.app" variant="secondary" icon={Mail}>
-                Email us
               </CtaLink>
               <CtaLink href="#dashboard-preview" variant="ghost" icon={LayoutDashboard}>
                 Demo
@@ -1152,10 +1146,12 @@ function FinalCtaSection() {
             <p className="mt-1">Smart Expense Splitter for friends, homes and teams.</p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <a className="landing-footer-link" href="mailto:hello@splitmate.app">
-              <Mail className="size-4" />
-              Contact
-            </a>
+            <Link className="landing-footer-link" to="/privacy">
+              Privacy Policy
+            </Link>
+            <Link className="landing-footer-link" to="/terms">
+              Terms of use
+            </Link>
             <a className="landing-footer-link" href={githubUrl} target="_blank" rel="noreferrer">
               <Github className="size-4" />
               GitHub

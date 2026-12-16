@@ -360,17 +360,16 @@
 .step-copy h3 {
   margin-block: 8px;
 }
-#contact {
-  min-height: calc(100svh - var(--nav-height));
+#get-started {
   padding-bottom: var(--section-gap);
   display: flex;
 }
-#contact > div {
+#get-started > div {
   flex: 1;
   display: flex;
   flex-direction: column;
 }
-#contact > div > div {
+#get-started > div > div {
   flex: 1;
   display: grid;
   align-items: center;
@@ -379,11 +378,11 @@
     radial-gradient(ellipse at 50% 0%, var(--landing-success-soft), transparent 70%),
     var(--landing-surface);
 }
-#contact .sample-friends {
+#get-started .sample-friends {
   justify-content: center;
   margin-bottom: 20px;
 }
-#contact .sample-friends span {
+#get-started .sample-friends span {
   width: 48px;
 }
 .dashboard-sample {
@@ -430,10 +429,10 @@
   .sample-content li {
     min-height: 50px;
   }
-  #contact > div > div {
+  #get-started > div > div {
     padding-block: 24px;
   }
-  #contact footer {
+  #get-started footer {
     margin-top: 20px;
   }
   .dashboard-sample > div {
@@ -600,10 +599,10 @@
   .landing-dashboard-panel {
     padding: 14px;
   }
-  #contact footer {
+  #get-started footer {
     margin-top: 22px;
   }
-  #contact .landing-cta {
+  #get-started .landing-cta {
     width: 100%;
   }
 }
@@ -725,7 +724,7 @@
     animation: line-grow 0.68s var(--settle) backwards;
   }
   .in-view .sample-friends span,
-  #contact:target .sample-friends span {
+  #get-started:target .sample-friends span {
     animation: friend-arrives 0.48s cubic-bezier(0.23, 0.87, 0.33, 1.32)
       calc(100ms + var(--i) * 75ms) backwards;
   }

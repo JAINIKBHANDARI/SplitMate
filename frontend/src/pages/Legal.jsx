@@ -1,25 +1,28 @@
 import { MarketingFooter } from "../components/MarketingFooter";
 import { ArrowLeft } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useMatch } from "react-router-dom";
 import { PublicHeader } from "../components/ui";
 const privacy = {
-  eyebrow: "Privacy",
-  title: "Your data, treated with care.",
+  eyebrow: "SplitMate",
+  title: "Privacy Policy",
   updated: "Updated December 2026",
   sections: [
     [
-      "What we store",
-      "Your profile details, groups, expenses, balances, settlements, and session information needed to run SplitMate.",
+      "Google Sign-In",
+      "SplitMate uses Google Sign-In only to verify your identity. We use your name, verified email address and Google account ID to create or link your SplitMate account and sign you in. We never receive your Google password or access your Gmail, Google Drive, Google Calendar or other Google services.",
     ],
     [
-      "How we use it",
-      "Only to provide the shared-expense service, including calculating balances, showing activity, and keeping your account secure.",
+      "Shared expenses and personal data",
+      "We store your profile details, groups, expenses and settlement records to calculate balances and show who owes what. Members of a group can see the expenses, balances and settlements you share in that group. We do not sell your personal data.",
     ],
     [
-      "Security",
-      "Passwords are hashed. Your browser stores a sign-in token. If you connect Google, we store your Google account identifier. We do not store payment card information.",
+      "Account security",
+      "If you use a SplitMate password, we store it as a hash. Your browser stores a sign-in token to keep you signed in.",
     ],
-    ["Your choices", "You can request account or data help by emailing hello@splitmate.app."],
+    [
+      "Your choices",
+      "You can update your details in Profile & settings. You can also ask the SplitMate team to delete your account and personal data.",
+    ],
   ],
 };
 const terms = {
@@ -39,12 +42,10 @@ const terms = {
       "Availability",
       "We work to keep the service available and secure, but please keep your own important records as well.",
     ],
-    ["Questions", "For support or legal questions, contact hello@splitmate.app."],
   ],
 };
 export default function Legal() {
-  const isPrivacy = useLocation().pathname === "/privacy";
-  const page = isPrivacy ? privacy : terms;
+  const page = useMatch("/privacy") ? privacy : terms;
 
   return (
     <div className="public">
