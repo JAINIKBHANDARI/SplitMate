@@ -745,6 +745,57 @@ body:has(dialog[open]) {
   text-align: center;
   min-height: 78px;
 }
+.google-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+}
+.google-slot > * {
+  grid-area: 1 / 1;
+}
+.google-info summary,
+.login-connection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 11px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.google-info summary::-webkit-details-marker {
+  display: none;
+}
+.google-info summary span {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.google-info[open] summary svg {
+  transform: rotate(180deg);
+}
+.google-info small {
+  display: block;
+  margin: 10px 6px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.login-connection {
+  display: grid;
+  font-size: 13px;
+  cursor: auto;
+  text-align: center;
+}
+.login-connection button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 36px;
+}
 .divider {
   display: flex;
   gap: 14px;

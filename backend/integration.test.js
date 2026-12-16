@@ -10,7 +10,9 @@ const port = Number(process.env.TEST_MONGO_PORT || 27017)
 process.env.MONGO_URI = 'mongodb://127.0.0.1:' + port + '/' + database
 process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex')
 process.env.GOOGLE_CLIENT_ID = 'test-client.apps.googleusercontent.com'
-process.env.FRONTEND_URL = 'http://localhost:5173'
+process.env.FRONTEND_URL = 'https://getsplitmate.vercel.app'
+process.env.ALLOWED_ORIGINS = ''
+process.env.NODE_ENV = 'production'
 process.env.MAIL_FROM = 'qa@example.test'
 process.env.SMTP_URL = 'smtp://localhost'
 let base, server, mail
@@ -25,6 +27,7 @@ before(async () => {
     certs: { local: keys.publicKey.export({ type: 'spki', format: 'pem' }) },
   }))
   const app = require('./server')
+  assert.equal(require('./config/db').unavailable().code, 'DB_UNAVAILABLE')
   await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 4000 })
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()))
   await new Promise((resolve) => {
@@ -59,6 +62,58 @@ async function call(path, body, token, status = 200, method = body ? 'POST' : 'G
 }
 const password = 'LocalTest123'
 const signup = (name) => call('/auth/signup', { email: name + '@example.test', password, name }, null, 201)
+test('published origin can reach auth, including preflight, without trusting other sites', async () => {
+  const site = 'https://getsplitmate.vercel.app'
+  const origins = require('./config/origins')
+  assert.deepEqual(origins({ RENDER: 'true' }), [site])
+  assert.deepEqual(origins({ NODE_ENV: 'production' }), [site])
+  assert.ok(origins({}).includes('http://localhost:5173'))
+  assert.deepEqual(origins({ FRONTEND_URL: site + '/signup' }), [site])
+  assert.deepEqual(origins({ ALLOWED_ORIGINS: 'https://example.org/, https://other.example/' }), [
+    'https://example.org',
+    'https://other.example',
+  ])
+  for (const path of ['/auth/login', '/auth/signup', '/auth/google/challenge', '/auth/google']) {
+    for (const origin of [site, site + '.example.org', 'https://other.vercel.app', 'null']) {
+      const preflight = await fetch(base + path, {
+        method: 'OPTIONS',
+        headers: {
+          origin,
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'content-type',
+        },
+      })
+      assert.equal(preflight.status, 204)
+      assert.equal(preflight.headers.get('access-control-allow-origin'), origin === site ? site : null)
+      assert.match(preflight.headers.get('access-control-allow-methods'), /POST/)
+    }
+  }
+  for (const path of ['/auth/login', '/auth/signup']) {
+    const res = await fetch(base + path, {
+      method: 'POST',
+      headers: { origin: site, 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+    assert.equal(res.headers.get('access-control-allow-origin'), site)
+    assert.equal(res.status, path === '/auth/signup' ? 400 : 401)
+  }
+})
+test('provider discovery and readiness report missing configuration safely', async () => {
+  const provider = () => call('/auth/providers')
+  const { GOOGLE_CLIENT_ID, JWT_SECRET } = process.env
+  try {
+    assert.deepEqual(await provider(), { googleClientId: GOOGLE_CLIENT_ID })
+    delete process.env.GOOGLE_CLIENT_ID
+    assert.deepEqual(await provider(), { googleClientId: null })
+    await call('/auth/google/challenge', {}, null, 503)
+    delete process.env.JWT_SECRET
+    assert.equal((await call('/health', undefined, null, 503)).code, 'AUTH_CONFIG')
+    assert.equal((await call('/auth/signup', {}, null, 503)).code, 'AUTH_CONFIG')
+  } finally {
+    Object.assign(process.env, { GOOGLE_CLIENT_ID, JWT_SECRET })
+  }
+  assert.equal((await call('/health')).status, 'ok')
+})
 test('existing API smoke suite', () => require('./test_api')(base))
 test('existing recovery, edit and settlement suite with captured mail', async () => {
   await require('./test_all_features')(base, () => mail.split('#token=')[1])

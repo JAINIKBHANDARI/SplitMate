@@ -14,7 +14,7 @@ const Challenge = mongoose.model(
 )
 
 async function challenge(req, res) {
-  if (!process.env.GOOGLE_CLIENT_ID)
+  if (!process.env.GOOGLE_CLIENT_ID?.trim())
     return res.status(503).json({ message: 'Google sign-in is unavailable. Use email instead.' })
   const nonce = randomBytes(32).toString('hex')
   await Challenge.create({ _id: nonce, expiresAt: new Date(Date.now() + 600000) })
@@ -22,7 +22,7 @@ async function challenge(req, res) {
 }
 
 async function loginGoogle(req, res) {
-  const audience = process.env.GOOGLE_CLIENT_ID
+  const audience = process.env.GOOGLE_CLIENT_ID?.trim()
   const { credential, password } = req.body || {}
   const invalid = () =>
     res.status(401).json({ message: 'Google sign-in expired or could not be verified. Try again.' })

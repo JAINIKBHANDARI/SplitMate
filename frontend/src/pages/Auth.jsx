@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, KeyRound, LockKeyhole, MailCheck } from "lucide-react";
 import { GoogleButton } from "../components/GoogleButton";
@@ -22,6 +22,13 @@ export default function Auth({ mode }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  const remember = useRef(null);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => setSlow(true), 3000);
+    return () => clearTimeout(timer);
+  }, [busy]);
   const [errors, report] = useState({});
   const [link, setLink] = useState(null);
   const [attempt, retry] = useState(0);
@@ -58,7 +65,7 @@ export default function Auth({ mode }) {
       navigate(destination, { replace: true });
     } catch (error) {
       if (error.code === "LINK_PASSWORD")
-        setLink({ credential: data.credential, email: error.email });
+        setLink({ credential: data.credential, email: error.email, remember: data.remember });
       else {
         if (endpoint === "google" && error.status !== 403) {
           setLink(null);
@@ -69,6 +76,7 @@ export default function Auth({ mode }) {
     } finally {
       lock.current = false;
       setBusy(false);
+      setSlow(false);
     }
   }
   function submit(e) {
@@ -89,7 +97,12 @@ export default function Auth({ mode }) {
       focusFirstInvalid(form, issues);
       return;
     }
-    if (link) return run("google", { credential: link.credential, password: data.password });
+    if (link)
+      return run("google", {
+        credential: link.credential,
+        password: data.password,
+        remember: link.remember,
+      });
     if (login) data.remember = Boolean(data.remember);
     if (signup) data.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (active === "reset") data.token = token;
@@ -124,17 +137,19 @@ export default function Auth({ mode }) {
               </Link>
             </p>
           )}
-          {active === "forgot" && <p>Enter your email to receive a one-time password reset link.</p>}
+          {active === "forgot" && (
+            <p>Enter your email to receive a one-time password reset link.</p>
+          )}
           {sent && (
             <p>
-              If there’s an account for this email, a reset link will arrive shortly. The link expires
-              in one hour.
+              If there’s an account for this email, a reset link will arrive shortly. The link
+              expires in one hour.
             </p>
           )}
           {link && (
             <p>
-              Enter the SplitMate password for <strong>{link.email}</strong> to connect Google to this
-              account.
+              Enter the SplitMate password for <strong>{link.email}</strong> to connect Google to
+              this account.
             </p>
           )}
           {params.has("expired") && login && (
@@ -157,7 +172,9 @@ export default function Auth({ mode }) {
                 <GoogleButton
                   disabled={busy}
                   attempt={attempt}
-                  submit={(credential) => run("google", { credential })}
+                  submit={(credential) =>
+                    run("google", { credential, remember: remember.current?.checked ?? true })
+                  }
                 />
               )}
               {signup && (
@@ -208,7 +225,7 @@ export default function Auth({ mode }) {
                   <label className="check">
                     {login && (
                       <>
-                        <input type="checkbox" name="remember" defaultChecked />
+                        <input ref={remember} type="checkbox" name="remember" defaultChecked />
                         Remember me
                       </>
                     )}
@@ -217,6 +234,11 @@ export default function Auth({ mode }) {
                     Forgot password?
                   </Link>
                 </div>
+              )}
+              {busy && slow && (
+                <Notice>
+                  The server is taking a little longer to respond. Please keep this page open.
+                </Notice>
               )}
               <Notice error={errors.form} />
               <Button busy={busy}>

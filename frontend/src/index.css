@@ -85,7 +85,7 @@ body {
 
 .landing-section {
   position: relative;
-  scroll-margin-top: 6rem;
+  scroll-margin-top: var(--nav-height);
 }
 
 .landing-ambient {
@@ -95,7 +95,6 @@ body {
     linear-gradient(125deg, transparent 12%, var(--landing-success-soft) 36%, transparent 62%),
     linear-gradient(315deg, transparent 18%, var(--landing-warning-soft) 46%, transparent 72%),
     radial-gradient(circle at 50% 20%, var(--landing-danger-soft), transparent 28%);
-  filter: blur(26px);
 }
 
 .landing-grid {
@@ -150,19 +149,13 @@ body {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 34rem;
-  height: 34rem;
-  margin-left: -17rem;
-  margin-top: -17rem;
-  background: conic-gradient(
-    from 120deg,
-    transparent,
-    var(--landing-success-soft),
-    var(--landing-warning-soft),
-    var(--landing-danger-soft),
-    transparent
-  );
-  filter: blur(34px);
+  width: min(34rem, 100%);
+  height: min(34rem, 100%);
+  transform: translate(-50%, -50%);
+  background:
+    radial-gradient(ellipse at 35% 70%, var(--landing-success-soft), transparent 53%),
+    radial-gradient(ellipse at 62% 34%, var(--landing-warning-soft), transparent 55%),
+    radial-gradient(ellipse at 73% 50%, var(--landing-danger-soft), transparent 43%);
   opacity: 0.9;
 }
 
@@ -232,16 +225,17 @@ html.dark {
   }
   #home .landing-hero-visual > div.bottom-8 {
     left: 1rem;
+    bottom: 1rem;
     max-width: calc(100% - 32px);
   }
   #home .landing-hero-visual > div.top-24 {
-    top: 12.6rem;
+    top: 14.75rem;
   }
   #home .landing-hero-visual > div.top-1\/2 {
     display: none;
   }
   #home .landing-hero-visual {
-    min-height: 36rem;
+    min-height: 40rem;
   }
   #home .grid-cols-3.gap-3 {
     grid-template-columns: 1.25fr 0.8fr 1fr;
@@ -258,5 +252,245 @@ html.dark {
   }
   #home .mt-8.flex-col > span > a {
     width: 100%;
+  }
+}
+
+/* Leave enough space between the floating cards for their values and labels. */
+@media (min-width: 640px) and (max-width: 710px), (min-width: 1024px) and (max-width: 1299px) {
+  .landing-hero-visual .trip-card {
+    left: 20px;
+    width: min(320px, 100% - 258px);
+    padding: 16px;
+  }
+  .landing-hero-visual .receipt-card {
+    right: 16px;
+    width: 210px;
+    top: 8rem;
+  }
+  .landing-hero-visual .health-card {
+    width: 162px;
+    right: 16px;
+  }
+  .landing-hero-visual .payout-card {
+    left: 20px;
+    width: min(352px, 100% - 212px);
+  }
+  .landing-hero-visual .rupee-card {
+    top: 45%;
+  }
+}
+@media (min-width: 1024px) and (max-height: 760px) {
+  #home .landing-hero-visual {
+    min-height: clamp(480px, calc(100svh - var(--nav-height) - 2 * var(--section-gap)), 640px);
+  }
+  #home .trip-card {
+    top: 20px;
+  }
+  #home .receipt-card {
+    top: 12svh;
+  }
+  #home .payout-card {
+    bottom: 20px;
+  }
+  #home .health-card {
+    bottom: 8svh;
+  }
+  #home .rupee-card {
+    top: calc(50% - 28px);
+  }
+  #home .landing-wordmark {
+    margin-top: 18px;
+  }
+  #home .landing-wordmark + p {
+    margin-top: 16px;
+    line-height: 1.55;
+  }
+  #home .mt-8,
+  #home .landing-stats {
+    margin-top: 20px;
+  }
+}
+.landing-sign-in {
+  padding: 10px 8px;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.landing-sign-in:hover {
+  color: var(--landing-success);
+}
+@media (max-width: 390px) {
+  .landing-page nav {
+    padding-inline: 12px;
+  }
+  .landing-page nav > a {
+    gap: 6px;
+  }
+  .landing-sign-in {
+    padding-inline: 0;
+  }
+}
+@media (max-width: 439px) {
+  .landing-page nav > a > :first-child {
+    display: none;
+  }
+}
+.landing-wordmark {
+  white-space: nowrap;
+}
+.landing-wordmark span span,
+.landing-wordmark sup {
+  display: inline-block;
+}
+.landing-wordmark sup {
+  transform-origin: 50% 0.36em;
+}
+.payment-trail {
+  opacity: 0;
+}
+.rolling-total {
+  position: relative;
+  white-space: nowrap;
+}
+.digit {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.digit > span {
+  position: relative;
+  display: block;
+}
+.digit > span::before {
+  content: "0";
+  position: absolute;
+  inset: -100% 0 auto;
+}
+
+/* Use the finished layout for the first paint. No scroll listeners or animation runtime. */
+@media (prefers-reduced-motion: no-preference) {
+  .landing-page {
+    --settle: cubic-bezier(0.2, 0.8, 0.21, 1);
+  }
+  .landing-wordmark span span {
+    animation: letter-rise 540ms var(--settle) calc(var(--i) * 32ms) backwards;
+  }
+  .landing-wordmark sup {
+    animation: stamp 650ms 290ms cubic-bezier(0.18, 0.95, 0.32, 1.32) backwards;
+    transition: rotate 0.55s var(--settle);
+  }
+  .landing-wordmark:hover sup {
+    rotate: 120deg;
+  }
+  .landing-hero-visual.in-view > div.absolute {
+    animation: slip-in 660ms var(--settle) var(--delay, 0ms) backwards;
+    transition: translate 0.35s var(--settle);
+  }
+  .receipt-card {
+    --delay: 150ms;
+    --tilt: 4deg;
+  }
+  .rupee-card {
+    --delay: 300ms;
+    --tilt: -14deg;
+  }
+  .payout-card {
+    --delay: 460ms;
+  }
+  .health-card {
+    --delay: 610ms;
+  }
+  .in-view .payment-trail {
+    animation: payment 1.3s 0.48s var(--settle);
+  }
+  .in-view .payout-card svg {
+    animation: stamp 0.48s 1.24s cubic-bezier(0.17, 0.9, 0.38, 1.48) backwards;
+  }
+  .in-view .health-card span {
+    transform-origin: bottom;
+    animation: bar-grow 0.55s var(--settle) calc(0.72s + var(--i) * 65ms) backwards;
+  }
+  .in-view .fill-track {
+    transform-origin: left;
+    animation: line-grow 0.85s var(--settle) 0.33s backwards;
+  }
+  .in-view .digit > span {
+    animation: roll-up 0.55s var(--settle) calc(85ms + var(--i) * 45ms) backwards;
+  }
+  .landing-page :is(h2, article, .landing-dashboard-panel).in-view {
+    animation: card-rise 0.55s var(--settle) backwards;
+  }
+  .landing-page article.in-view:nth-child(2n) {
+    animation-delay: 65ms;
+  }
+  .landing-cta svg,
+  .landing-page article svg {
+    transition: transform 0.3s var(--settle);
+  }
+  .landing-cta:is(:hover, :focus-visible) svg {
+    transform: translateX(3px);
+  }
+  @media (hover: hover) {
+    .landing-hero-visual > div.absolute:hover {
+      translate: 0 -6px;
+    }
+    .landing-page article:hover svg {
+      transform: rotate(-6deg) scale(1.08);
+    }
+  }
+}
+@keyframes letter-rise {
+  from {
+    transform: translateY(0.2em) rotate(3deg);
+  }
+  72% {
+    transform: translateY(-0.025em);
+  }
+}
+@keyframes stamp {
+  from {
+    transform: scale(0.25) rotate(-80deg);
+    opacity: 0.25;
+  }
+}
+@keyframes card-rise {
+  from {
+    translate: 0 20px;
+    opacity: 0.22;
+  }
+}
+@keyframes slip-in {
+  from {
+    transform: translateY(24px) rotate(var(--tilt, -3deg)) scale(0.97);
+    opacity: 0.32;
+  }
+}
+@keyframes payment {
+  0% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  15%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0;
+  }
+}
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes line-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes roll-up {
+  from {
+    transform: translateY(100%);
   }
 }

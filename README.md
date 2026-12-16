@@ -1,6 +1,6 @@
 # SplitMate
 
-See [setup and verification](SETUP.md) for Google sign-in, SMTP recovery, local tests, Vercel and Render.
+See [setup and verification](SETUP.md) for the hosted sign-in fix, Google Cloud client setup, SMTP recovery, local tests, Vercel and Render.
 
 > Modern, frictionless group expense sharing and debt simplification for friends, roommates, and travel circles.
 
@@ -122,7 +122,6 @@ cp .env.example .env
 Configure `frontend/.env`:
 ```env
 VITE_API_URL=/api
-VITE_GOOGLE_CLIENT_ID=
 ```
 
 ---

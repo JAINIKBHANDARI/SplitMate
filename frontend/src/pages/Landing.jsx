@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { lazy, Suspense } from "react";
 import {
   ArrowRight,
   BarChart3,
@@ -21,12 +20,14 @@ import {
   Sparkles,
   Sun,
   TrendingUp,
-  UserPlus,
+  Menu,
+  X,
   Users,
   Utensils,
   WalletCards,
   Zap,
 } from "lucide-react";
+import "./landingSections.css";
 import { useTheme } from "../providers/theme";
 
 const DemoChart = lazy(() => import("../components/DemoChart"));
@@ -34,6 +35,10 @@ function Chart({ ...props }) {
   const ref = useRef(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
+    if (!window.IntersectionObserver) {
+      setVisible(true);
+      return;
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -68,65 +73,58 @@ const navItems = [
 
 const featureGroups = [
   {
-    number: "01",
-    title: "Smart Expense Tracking",
-    items: [
-      "Create unlimited groups",
-      "Add members instantly",
-      "Record expenses in seconds",
-      "Equal and custom splits",
-    ],
+    title: "Expense tracking",
+    short: "Expenses",
     icon: ReceiptText,
+    body: "Log a bill, choose who shared it and split it equally or set a custom amount.",
+    label: "Total spent",
+    value: "₹4,800",
+    note: "₹1,200 per person",
+    rows: [
+      ["Beach stay", "Mira paid", "₹3,200", Home],
+      ["Dinner", "Kabir paid", "₹1,200", Utensils],
+      ["Airport taxi", "Riya paid", "₹400", ReceiptText],
+    ],
   },
   {
-    number: "02",
-    title: "Automatic Settlements",
-    items: [
-      "Know who owes whom",
-      "Smart settlement suggestions",
-      "Minimum transactions",
-      "Live balance updates",
-    ],
+    title: "Simplified settlements",
+    short: "Balances",
     icon: Zap,
+    body: "See who owes whom and settle the group’s balance with fewer transfers.",
+    label: "Mira receives",
+    value: "₹2,000",
+    note: "2 transfers",
+    rows: [
+      ["Aman → Mira", "To pay", "₹1,200", ArrowRight],
+      ["Riya → Mira", "To pay", "₹800", ArrowRight],
+      ["Kabir", "Paid his share", "Settled", Check],
+    ],
   },
   {
-    number: "03",
-    title: "Analytics Dashboard",
-    items: [
-      "Monthly summaries",
-      "Category spending",
-      "Interactive charts",
-      "Personal balance insights",
-    ],
+    title: "Spending insights",
+    short: "Insights",
     icon: BarChart3,
+    body: "Compare spending by category and track monthly totals for each group.",
+    label: "Largest expense",
+    value: "₹3,200",
+    note: "Accommodation",
+    rows: [
+      ["Stay", "67%", "₹3,200", Home, 67],
+      ["Food", "25%", "₹1,200", Utensils, 25],
+      ["Travel", "8%", "₹400", Plane, 8],
+    ],
   },
 ];
 
 const workSteps = [
+  { title: "Create a group", body: "Give your trip a name and choose a currency.", icon: Plane },
+  { title: "Add friends", body: "Share an invite link or add guests by name.", icon: Users },
   {
-    step: "Step 1",
-    title: "Create Group",
-    body: "Create groups for trips, roommates, office teams or couples.",
-    icon: Users,
-  },
-  {
-    step: "Step 2",
-    title: "Add Members",
-    body: "Invite users or simply add people by name. Guest members stay represented.",
-    icon: UserPlus,
-  },
-  {
-    step: "Step 3",
-    title: "Add Expenses",
-    body: "Select who paid, who participated, and the split method that fits the moment.",
+    title: "Split the bill",
+    body: "Record who paid and choose how to divide the cost.",
     icon: ReceiptText,
   },
-  {
-    step: "Step 4",
-    title: "Settle Up",
-    body: "SplitMate calculates the minimum number of payments required.",
-    icon: CheckCircle2,
-  },
+  { title: "Settle up", body: "Check who owes whom and record each payment.", icon: CheckCircle2 },
 ];
 
 const useCases = [
@@ -183,6 +181,33 @@ const categoryData = [
 
 export default function Landing() {
   const { resolvedTheme, themePreference, setThemePreference } = useTheme();
+  const page = useRef(null);
+  useEffect(() => {
+    // Everything is visible by default. Start each entrance just once, near the viewport.
+    if (!window.IntersectionObserver || matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add("in-view");
+          observer.unobserve(entry.target);
+        }
+      },
+      { rootMargin: "0px 0px -6% 0px" },
+    );
+    const frame = requestAnimationFrame(() => {
+      page.current
+        .querySelectorAll(
+          ".landing-hero-visual, .landing-stats, .landing-metrics, article, h2, .landing-dashboard-panel",
+        )
+        .forEach((node) => observer.observe(node));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, []);
   const chartTheme = useMemo(
     () => ({
       text: resolvedTheme === "dark" ? "#9A9A9A" : "#626262",
@@ -195,7 +220,7 @@ export default function Landing() {
   );
 
   return (
-    <div className="landing-page min-h-screen overflow-hidden">
+    <div ref={page} className="landing-page min-h-screen">
       <LandingBackground />
       <LandingHeader themePreference={themePreference} setThemePreference={setThemePreference} />
       <main className="relative z-10">
@@ -223,9 +248,82 @@ function LandingBackground() {
 }
 
 function LandingHeader({ themePreference, setThemePreference }) {
+  const [menu, setMenu] = useState(false);
+  const toggle = useRef(null);
+  const [active, setActive] = useState("#home");
+
+  useEffect(() => {
+    const sections = navItems.map(({ href }) => document.querySelector(href));
+    const target = () => sections.find((section) => "#" + section.id === location.hash);
+    let pinned = target();
+    let observer;
+    // Native fragment navigation covers clicks and history. Keep an aligned
+    // fragment under the header on zoom, but leave manual reading positions alone.
+    function rememberPosition() {
+      const section = target();
+      const top = toggle.current.closest("header").getBoundingClientRect().bottom;
+      pinned = section && Math.abs(section.getBoundingClientRect().top - top) < 3 ? section : null;
+    }
+    function align() {
+      if (pinned?.isConnected && pinned === target()) {
+        pinned.scrollIntoView({ behavior: "instant" });
+      }
+    }
+    function trackSection() {
+      align();
+      if (!window.IntersectionObserver) return;
+      observer?.disconnect();
+      const line = Math.round(innerHeight * 0.3);
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) setActive("#" + entry.target.id);
+          }
+        },
+        { rootMargin: `-${line}px 0px -${innerHeight - line - 1}px 0px` },
+      );
+      sections.forEach((section) => observer.observe(section));
+    }
+    trackSection();
+    document.fonts.ready.then(align);
+    document.addEventListener("scrollend", rememberPosition);
+    window.addEventListener("resize", trackSection);
+    return () => {
+      pinned = null;
+      observer?.disconnect();
+      document.removeEventListener("scrollend", rememberPosition);
+      window.removeEventListener("resize", trackSection);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!menu) return;
+    document.querySelector("#section-links a")?.focus({ preventScroll: true });
+    function close(event) {
+      if (event.type === "keydown") {
+        if (event.key !== "Escape") return;
+        toggle.current?.focus();
+      } else if (toggle.current?.closest("nav")?.contains(event.target)) return;
+      setMenu(false);
+    }
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [menu]);
   return (
     <header className="fixed inset-x-0 top-0 z-50 border-b border-[var(--landing-border)] bg-[var(--landing-header)] backdrop-blur-md">
-      <nav className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-7">
+      <nav
+        onBlur={(e) => {
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setMenu(false);
+        }}
+        onClick={(e) => {
+          if (e.target.closest("a")) setMenu(false);
+        }}
+        className="mx-auto flex max-w-7xl items-center justify-between px-5 sm:px-7"
+      >
         <a href="#home" className="flex items-center gap-3">
           <span className="grid size-9 place-items-center rounded-lg border border-[var(--landing-border)] bg-[var(--landing-elevated)] text-sm font-black text-[var(--landing-text)] shadow-[0_10px_30px_var(--landing-shadow)]">
             S
@@ -237,11 +335,12 @@ function LandingHeader({ themePreference, setThemePreference }) {
             </span>
           </span>
         </a>
-        <div className="hidden items-center gap-1 lg:flex">
+        <div id="section-links" className="section-links" data-open={menu}>
           {navItems.map((item) => (
             <a
               key={item.href}
               href={item.href}
+              aria-current={active === item.href ? "location" : undefined}
               className="rounded-lg px-3 py-2 text-sm font-semibold text-[var(--landing-muted)] transition hover:bg-[var(--landing-card)] hover:text-[var(--landing-text)]"
             >
               {item.label}
@@ -249,7 +348,21 @@ function LandingHeader({ themePreference, setThemePreference }) {
           ))}
         </div>
         <div className="flex items-center gap-2">
+          <Link className="landing-sign-in" to="/login">
+            Sign in
+          </Link>
           <ThemeSwitch preference={themePreference} onChange={setThemePreference} />
+          <button
+            ref={toggle}
+            className="section-menu"
+            type="button"
+            aria-controls="section-links"
+            aria-expanded={menu}
+            aria-label="Sections"
+            onClick={() => setMenu(!menu)}
+          >
+            {menu ? <X size={20} /> : <Menu size={20} />}
+          </button>
           <div className="hidden sm:block">
             <CtaLink to="/signup" size="sm">
               Get Started
@@ -293,7 +406,7 @@ function ThemeSwitch({ preference, onChange }) {
 
 function HeroSection() {
   return (
-    <section id="home" className="landing-section px-5 pb-20 pt-32 sm:px-7 sm:pb-28 sm:pt-40">
+    <section id="home" className="landing-section px-5 sm:px-7">
       <div className="mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[minmax(0,.94fr)_minmax(25rem,1.06fr)]">
         <div>
           <p className="landing-eyebrow inline-flex items-center gap-2 rounded-lg border border-[var(--landing-border)] bg-[var(--landing-surface)] px-3 py-2 shadow-[0_12px_36px_var(--landing-shadow)]">
@@ -302,9 +415,8 @@ function HeroSection() {
           </p>
           <SplitMateTitle />
           <p className="mt-7 max-w-2xl text-base leading-8 text-[var(--landing-muted)] sm:text-lg">
-            SplitMate helps friends, roommates, couples, travelers and teams split expenses
-            effortlessly. Create groups, add members, record who paid, automatically calculate
-            balances and settle debts without spreadsheets or confusing math.
+            Share expenses with friends, roommates and teammates. Record who paid, split the bill
+            and see exactly who owes what.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <CtaLink to="/signup" icon={ArrowRight}>
@@ -314,7 +426,7 @@ function HeroSection() {
               View Demo
             </CtaLink>
           </div>
-          <div className="mt-10 grid max-w-xl grid-cols-3 gap-3">
+          <div className="landing-stats mt-10 grid max-w-xl grid-cols-3 gap-3">
             <HeroStat label="tracked" value={184200} prefix={INR} />
             <HeroStat label="groups" value={128} suffix="+" />
             <HeroStat label="fewer transfers" value={64} suffix="%" />
@@ -331,8 +443,17 @@ function HeroSection() {
 
 function SplitMateTitle() {
   return (
-    <h1 className="mt-7 pb-2 text-[clamp(2.6rem,14vw,3.75rem)] font-black leading-none text-[var(--landing-text)] sm:text-8xl lg:text-[clamp(4.7rem,6.6vw,6rem)]">
-      SplitMate
+    <h1
+      aria-label="SplitMate"
+      className="landing-wordmark mt-7 tracking-[-.015em] pb-2 text-[clamp(2.6rem,14vw,3.75rem)] font-black leading-none text-[var(--landing-text)] sm:text-8xl lg:text-[clamp(4.7rem,6.6vw,6rem)]"
+    >
+      <span aria-hidden="true">
+        {"SplitMate".split("").map((letter, i) => (
+          <span key={i} style={{ "--i": i }}>
+            {letter}
+          </span>
+        ))}
+      </span>
       <sup
         aria-hidden="true"
         className="ml-2 align-top text-4xl text-[var(--landing-success)] sm:text-6xl"
@@ -359,7 +480,7 @@ function HeroVisual() {
       <div className="landing-gradient-wash" />
       <ConnectionLines />
 
-      <div className="absolute left-5 top-6 w-[17rem] rounded-lg border border-[var(--landing-border)] bg-[var(--landing-glass)] p-5 shadow-[0_22px_60px_var(--landing-shadow)] backdrop-blur-sm sm:left-8 sm:top-9 sm:w-[20rem]">
+      <div className="trip-card absolute left-5 top-6 w-[17rem] rounded-lg border border-[var(--landing-border)] bg-[var(--landing-glass)] p-5 shadow-[0_22px_60px_var(--landing-shadow)] backdrop-blur-sm sm:left-8 sm:top-9 sm:w-[20rem]">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="landing-eyebrow">Weekend in Goa</p>
@@ -382,7 +503,7 @@ function HeroVisual() {
         </div>
       </div>
 
-      <div className="absolute right-4 top-24 w-[15rem] rounded-lg border border-[var(--landing-border)] bg-[var(--landing-elevated)] p-4 shadow-[0_18px_55px_var(--landing-shadow)] sm:right-8">
+      <div className="receipt-card absolute right-4 top-24 w-[15rem] rounded-lg border border-[var(--landing-border)] bg-[var(--landing-elevated)] p-4 shadow-[0_18px_55px_var(--landing-shadow)] sm:right-8">
         <div className="flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-lg bg-[var(--landing-warning-soft)] text-[var(--landing-warning)]">
             <ReceiptText className="size-5" />
@@ -393,11 +514,14 @@ function HeroVisual() {
           </div>
         </div>
         <div className="mt-4 h-2 overflow-hidden rounded-full bg-[var(--landing-card)]">
-          <div className="h-full rounded-full bg-[var(--landing-warning)]" style={{ width: "76%" }} />
+          <div
+            className="fill-track h-full rounded-full bg-[var(--landing-warning)]"
+            style={{ width: "76%" }}
+          />
         </div>
       </div>
 
-      <div className="absolute bottom-8 left-6 w-[18rem] rounded-lg border border-[var(--landing-border)] bg-[var(--landing-glass)] p-4 shadow-[0_24px_70px_var(--landing-shadow)] backdrop-blur-sm sm:left-14 sm:w-[22rem]">
+      <div className="payout-card absolute bottom-8 left-6 w-[18rem] rounded-lg border border-[var(--landing-border)] bg-[var(--landing-glass)] p-4 shadow-[0_24px_70px_var(--landing-shadow)] backdrop-blur-sm sm:left-14 sm:w-[22rem]">
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="landing-eyebrow">Settle in two payments</p>
@@ -413,20 +537,20 @@ function HeroVisual() {
         </div>
       </div>
 
-      <div className="absolute bottom-28 right-5 hidden w-[12rem] rounded-lg border border-[var(--landing-border)] bg-[var(--landing-card)] p-4 shadow-[0_18px_50px_var(--landing-shadow)] sm:block">
+      <div className="health-card absolute bottom-28 right-5 hidden w-[12rem] rounded-lg border border-[var(--landing-border)] bg-[var(--landing-card)] p-4 shadow-[0_18px_50px_var(--landing-shadow)] sm:block">
         <p className="landing-eyebrow">Balance health</p>
         <div className="mt-4 flex items-end gap-2">
           {[42, 58, 35, 74, 64].map((height, index) => (
             <span
               key={height}
               className="w-full rounded-sm bg-[var(--landing-success)]"
-              style={{ height }}
+              style={{ height, "--i": index }}
             />
           ))}
         </div>
       </div>
 
-      <div className="absolute right-9 top-1/2 grid size-14 place-items-center rounded-lg border border-[var(--landing-border)] bg-[var(--landing-surface)] text-3xl font-black text-[var(--landing-success)] shadow-[0_18px_48px_var(--landing-shadow)]">
+      <div className="rupee-card absolute right-9 top-1/2 grid size-14 place-items-center rounded-lg border border-[var(--landing-border)] bg-[var(--landing-surface)] text-3xl font-black text-[var(--landing-success)] shadow-[0_18px_48px_var(--landing-shadow)]">
         {INR}
       </div>
     </div>
@@ -468,6 +592,15 @@ function ConnectionLines() {
         style={{ opacity: 0.34 }}
       />
       <path
+        className="payment-trail"
+        d="M462 236 C374 318 314 374 270 488"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="8"
+        pathLength="100"
+        strokeDasharray="0.1 101"
+      />
+      <path
         d="M462 236 C374 318 314 374 270 488"
         stroke="currentColor"
         strokeWidth="1"
@@ -483,7 +616,7 @@ function AboutSection() {
     "Managing shared expenses should be effortless. SplitMate automatically tracks spending, calculates who owes whom, simplifies settlements and keeps every group perfectly balanced. Whether you're planning a trip, sharing rent, splitting office lunches or managing hostel expenses, SplitMate removes the awkward math.";
 
   return (
-    <section className="landing-section px-5 py-20 sm:px-7 sm:py-28">
+    <section className="landing-section px-5 sm:px-7">
       <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[.9fr_1.1fr] lg:items-end">
         <div className="max-w-xl">
           <p className="landing-eyebrow">About SplitMate</p>
@@ -503,120 +636,143 @@ function AboutSection() {
   );
 }
 
-function FeaturesSection() {
+function Friends() {
   return (
-    <section id="features" className="landing-section px-5 py-20 sm:px-7 sm:py-28">
+    <div className="sample-friends" aria-hidden="true">
+      {["M", "K", "R", "A"].map((letter, i) => (
+        <span key={letter} style={{ "--i": i }}>
+          {letter}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function FeaturesSection() {
+  const [selected, choose] = useState(0);
+  const demo = featureGroups[selected];
+  return (
+    <section id="features" className="landing-section px-5 sm:px-7">
       <div className="mx-auto max-w-7xl">
         <SectionIntro
           eyebrow="Features"
-          title="Expense sharing that feels quietly intelligent."
-          body="Every interaction is designed around real shared spending, from the first group invite to the final settlement."
+          title="One trip, every"
+          accent="expense."
+          body="Explore a weekend in Goa, from the first booking to the last payment."
         />
-        <div className="mt-12 grid gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,.92fr)]">
-          <article className="relative min-h-[28rem] overflow-hidden rounded-lg border border-[var(--landing-border)] bg-[var(--landing-surface)] p-5 shadow-[0_18px_65px_var(--landing-shadow)]">
-            <FeatureVisual />
-            <div className="absolute inset-x-5 bottom-5 rounded-lg border border-[var(--landing-border)] bg-[var(--landing-glass)] p-5 backdrop-blur-sm">
-              <p className="landing-eyebrow">Live ledger</p>
-              <h3 className="mt-3 text-3xl font-black leading-tight">
-                Every expense.
-                <br />
-                One place.
-              </h3>
-            </div>
-          </article>
-          <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-1">
-            {featureGroups.map((feature) => (
-              <FeatureCard key={feature.title} feature={feature} />
+        <div className="feature-explorer">
+          <div className="feature-choices" role="group" aria-label="Explore features">
+            {featureGroups.map(({ title, short, icon: Icon, body }, i) => (
+              <button
+                type="button"
+                key={title}
+                aria-pressed={i === selected}
+                aria-controls="trip-sample"
+                onClick={() => choose(i)}
+              >
+                <span className="sample-icon">
+                  <Icon size={21} />
+                </span>
+                <span className="feature-copy">
+                  <strong>{title}</strong>
+                  {body}
+                </span>
+                <span className="feature-short">{short}</span>
+                <ArrowRight className="choice-arrow" size={18} aria-hidden="true" />
+              </button>
             ))}
           </div>
+          <article id="trip-sample" className="trip-sample" aria-live="polite" aria-atomic="true">
+            <div className="sample-head">
+              <h3>Goa weekend</h3>
+              <Friends />
+            </div>
+            <div key={demo.short} className="sample-content">
+              <div className="sample-summary">
+                <div>
+                  <span className="landing-eyebrow">{demo.label}</span>
+                  <strong className="landing-number">{demo.value}</strong>
+                </div>
+                <span>{demo.note}</span>
+              </div>
+              <ul>
+                {demo.rows.map(([name, detail, value, Icon, percent], i) => (
+                  <li key={name} style={{ "--i": i }}>
+                    <span className="sample-icon">
+                      <Icon size={17} />
+                    </span>
+                    <div>
+                      <strong>{name}</strong>
+                      <small>{detail}</small>
+                    </div>
+                    {percent && (
+                      <span className="sample-meter">
+                        <i style={{ width: percent + "%" }} />
+                      </span>
+                    )}
+                    <strong className="landing-number">{value}</strong>
+                  </li>
+                ))}
+              </ul>
+              <p className="feature-short">{demo.body}</p>
+            </div>
+          </article>
         </div>
       </div>
     </section>
   );
 }
 
-function FeatureVisual() {
-  const cards = [
-    { title: "Rent", amount: 24000, x: "8%", y: "18%", tone: "success" },
-    { title: "Dinner", amount: 3280, x: "42%", y: "10%", tone: "warning" },
-    { title: "Taxi", amount: 960, x: "28%", y: "48%", tone: "danger" },
-  ];
-
-  return (
-    <div className="absolute inset-0 overflow-hidden">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,var(--landing-success-soft),transparent_32%),radial-gradient(circle_at_82%_72%,var(--landing-warning-soft),transparent_30%)]" />
-      {cards.map((card, index) => (
-        <div
-          key={card.title}
-          className="absolute w-44 rounded-lg border border-[var(--landing-border)] bg-[var(--landing-glass)] p-4 shadow-[0_16px_42px_var(--landing-shadow)] backdrop-blur-sm"
-          style={{ left: card.x, top: card.y }}
-        >
-          <div className="flex items-center justify-between">
-            <span
-              className={`grid size-9 place-items-center rounded-md ${
-                card.tone === "success"
-                  ? "bg-[var(--landing-success-soft)] text-[var(--landing-success)]"
-                  : card.tone === "warning"
-                    ? "bg-[var(--landing-warning-soft)] text-[var(--landing-warning)]"
-                    : "bg-[var(--landing-danger-soft)] text-[var(--landing-danger)]"
-              }`}
-            >
-              <ReceiptText className="size-4" />
-            </span>
-            <span className="landing-number text-xs font-black">
-              {INR}
-              {card.amount.toLocaleString("en-IN")}
-            </span>
-          </div>
-          <p className="mt-4 text-sm font-black">{card.title}</p>
-          <div className="mt-3 h-1.5 rounded-full bg-[var(--landing-card)]">
-            <div
-              className="h-full rounded-full bg-[var(--landing-success)]"
-              style={{ width: `${52 + index * 14}%` }}
-            />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function FeatureCard({ feature }) {
-  const Icon = feature.icon;
-
-  return (
-    <article className="rounded-lg border border-[var(--landing-border)] bg-[var(--landing-card)] p-5 shadow-[0_16px_50px_var(--landing-shadow)]">
-      <div className="flex items-start justify-between gap-4">
-        <span className="text-sm font-black text-[var(--landing-muted)]">{feature.number}</span>
-        <span className="grid size-11 place-items-center rounded-lg bg-[var(--landing-elevated)] text-[var(--landing-success)]">
-          <Icon className="size-5" />
-        </span>
-      </div>
-      <h3 className="mt-8 text-2xl font-black leading-tight">{feature.title}</h3>
-      <ul className="mt-7 space-y-3">
-        {feature.items.map((item) => (
-          <li key={item} className="flex items-start gap-3 text-sm text-[var(--landing-muted)]">
-            <Check className="mt-0.5 size-4 shrink-0 text-[var(--landing-success)]" />
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
-    </article>
-  );
-}
-
 function HowItWorksSection() {
   return (
-    <section id="how-it-works" className="landing-section px-5 py-20 sm:px-7 sm:py-28">
+    <section id="how-it-works" className="landing-section px-5 sm:px-7">
       <div className="mx-auto max-w-7xl">
         <SectionIntro
-          eyebrow="How SplitMate Works"
-          title="Four calm steps from shared cost to settled balance."
-          body="SplitMate keeps the flow understandable for new groups, guest members and repeated plans."
+          eyebrow="How it works"
+          title="From first bill to"
+          accent="all settled."
+          body="Here’s how four friends split a dinner in Goa."
         />
-        <div className="mt-12 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {workSteps.map((item) => (
-            <StepCard key={item.title} item={item} />
+        <div className="step-grid">
+          {workSteps.map(({ title, body, icon: Icon }, i) => (
+            <article key={title} style={{ "--step": i }}>
+              <div className="step-scene" aria-hidden="true">
+                {i === 0 && (
+                  <div className="step-ticket">
+                    <Icon size={22} />
+                    <strong>Goa weekend</strong>
+                    <span>INR</span>
+                  </div>
+                )}
+                {i === 1 && (
+                  <>
+                    <Friends />
+                    <strong>4 members</strong>
+                  </>
+                )}
+                {i === 2 && (
+                  <div className="step-receipt">
+                    <span>
+                      Dinner <b>₹1,200</b>
+                    </span>
+                    <span>
+                      4 friends <b>₹300 each</b>
+                    </span>
+                  </div>
+                )}
+                {i === 3 && (
+                  <>
+                    <Icon size={46} strokeWidth={1.6} />
+                    <strong>All settled</strong>
+                  </>
+                )}
+              </div>
+              <div className="step-copy">
+                <span className="landing-eyebrow">Step 0{i + 1}</span>
+                <h3>{title}</h3>
+                <p>{body}</p>
+              </div>
+            </article>
           ))}
         </div>
       </div>
@@ -624,37 +780,17 @@ function HowItWorksSection() {
   );
 }
 
-function StepCard({ item }) {
-  const Icon = item.icon;
-
-  return (
-    <article className="group relative min-h-72 overflow-hidden rounded-lg border border-[var(--landing-border)] bg-[var(--landing-surface)] p-5 shadow-[0_16px_55px_var(--landing-shadow)]">
-      <div
-        className="absolute inset-x-0 top-0 h-1 bg-[var(--landing-success)]"
-        style={{ transformOrigin: "left" }}
-      />
-      <div className="flex items-center justify-between">
-        <span className="landing-eyebrow">{item.step}</span>
-        <span className="grid size-11 place-items-center rounded-lg bg-[var(--landing-card)] text-[var(--landing-success)] transition group-hover:bg-[var(--landing-success-soft)]">
-          <Icon className="size-5" />
-        </span>
-      </div>
-      <h3 className="mt-12 text-2xl font-black">{item.title}</h3>
-      <p className="mt-4 text-sm leading-7 text-[var(--landing-muted)]">{item.body}</p>
-    </article>
-  );
-}
-
 function UseCasesSection() {
   return (
-    <section className="landing-section px-5 py-20 sm:px-7 sm:py-28">
+    <section className="landing-section px-5 sm:px-7">
       <div className="mx-auto max-w-7xl">
         <SectionIntro
-          eyebrow="Real World Use Cases"
-          title="Built for the places shared money actually happens."
-          body="The same clean SplitMate flow adapts to one dinner, a semester of hostel expenses or a full team offsite."
+          eyebrow="Who it’s for"
+          title="For every"
+          accent="group."
+          body="Keep a separate running total for each trip, household or occasion."
         />
-        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {useCases.map((item, index) => (
             <UseCaseCard key={item.title} item={item} index={index} />
           ))}
@@ -775,14 +911,15 @@ function DashboardPreview({ chartTheme }) {
   );
 
   return (
-    <section id="dashboard-preview" className="landing-section px-5 py-20 sm:px-7 sm:py-28">
+    <section id="dashboard-preview" className="landing-section px-5 sm:px-7">
       <div className="mx-auto max-w-7xl">
         <SectionIntro
           eyebrow="Dashboard Preview"
-          title="A product surface that makes balances obvious."
-          body="Realistic spending summaries, settlement suggestions and category context, shown without a generic admin-template feel."
+          title="Your trip at a"
+          accent="glance."
+          body="See what you paid, what you owe and which expenses add up."
         />
-        <div className="mt-12 overflow-hidden rounded-lg border border-[var(--landing-border)] bg-[var(--landing-surface)] shadow-[0_30px_110px_var(--landing-shadow-strong)]">
+        <div className="dashboard-sample overflow-hidden rounded-lg border border-[var(--landing-border)] bg-[var(--landing-surface)] shadow-[0_30px_110px_var(--landing-shadow-strong)]">
           <div className="flex flex-col gap-4 border-b border-[var(--landing-border)] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div>
               <p className="landing-eyebrow">SplitMate dashboard</p>
@@ -798,9 +935,9 @@ function DashboardPreview({ chartTheme }) {
             </div>
           </div>
 
-          <div className="grid gap-4 p-4 sm:p-6 xl:grid-cols-[minmax(0,1.32fr)_minmax(20rem,.68fr)]">
-            <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 p-4 sm:p-6 xl:grid-cols-[minmax(0,1.32fr)_minmax(20rem,.68fr)]">
+            <div className="min-w-0 space-y-4">
+              <div className="landing-metrics grid gap-3 grid-cols-2 lg:grid-cols-4">
                 <MetricPanel label="Total Spending" value={72480} />
                 <MetricPanel label="You Paid" value={38250} />
                 <MetricPanel label="You Owe" value={2140} tone="danger" />
@@ -816,11 +953,11 @@ function DashboardPreview({ chartTheme }) {
                   </div>
                   <TrendingUp className="size-5 text-[var(--landing-success)]" />
                 </div>
-                <div className="landing-chart-box h-64">
+                <div className="landing-chart-box relative h-64">
                   <Chart data={lineChartData} options={lineOptions} />
                 </div>
               </div>
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div className="landing-dashboard-panel p-5">
                   <h4 className="font-black">Recent Expenses</h4>
                   <div className="mt-5 space-y-3">
@@ -868,7 +1005,7 @@ function DashboardPreview({ chartTheme }) {
               </div>
             </div>
 
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
               <div className="landing-dashboard-panel p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div>
@@ -879,14 +1016,17 @@ function DashboardPreview({ chartTheme }) {
                   </div>
                   <ChartPie className="size-5 text-[var(--landing-warning)]" />
                 </div>
-                <div className="mt-6 h-56">
+                <div className="mt-6 h-56 relative">
                   <Chart donut data={doughnutData} options={doughnutOptions} />
                 </div>
                 <div className="mt-5 grid gap-2">
                   {categoryData.map((item) => (
                     <div key={item.label} className="flex items-center justify-between text-sm">
                       <span className="flex items-center gap-2 text-[var(--landing-muted)]">
-                        <i className="size-2 rounded-full" style={{ backgroundColor: item.color }} />
+                        <i
+                          className="size-2 rounded-full"
+                          style={{ backgroundColor: item.color }}
+                        />
                         {item.label}
                       </span>
                       <span className="font-black">{item.value}%</span>
@@ -938,14 +1078,10 @@ function MetricPanel({ label, value, tone = "default" }) {
 
 function TestimonialsSection() {
   return (
-    <section className="landing-section px-5 py-20 sm:px-7 sm:py-28">
+    <section className="landing-section px-5 sm:px-7">
       <div className="mx-auto max-w-7xl">
-        <SectionIntro
-          eyebrow="Testimonials"
-          title="The kind of calm people notice."
-          body="Subtle product quality matters most when shared money is involved."
-        />
-        <div className="mt-12 grid gap-4 md:grid-cols-3">
+        <SectionIntro eyebrow="Testimonials" title="In their" accent="words." />
+        <div className="grid gap-4 md:grid-cols-3">
           {testimonials.map((item) => (
             <article
               key={item.quote}
@@ -983,24 +1119,25 @@ function StarMark() {
 
 function FinalCtaSection() {
   return (
-    <section id="contact" className="landing-section px-5 pb-10 pt-20 sm:px-7 sm:pb-14 sm:pt-28">
+    <section id="contact" className="landing-section px-5 sm:px-7">
       <div className="mx-auto max-w-7xl">
         <div className="overflow-hidden rounded-lg border border-[var(--landing-border)] bg-[var(--landing-surface)] px-6 py-12 shadow-[0_28px_100px_var(--landing-shadow-strong)] sm:px-10 sm:py-16">
           <div className="mx-auto max-w-3xl text-center">
-            <p className="landing-eyebrow justify-center">Ready when you are</p>
+            <Friends />
+            <p className="landing-eyebrow justify-center">Contact</p>
             <h2 className="mt-5 text-4xl font-black leading-tight sm:text-6xl">
-              Ready to split expenses smarter?
+              Ready to{" "}
+              <em className="instrument-serif font-normal text-[var(--landing-success)]">split?</em>
             </h2>
             <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-[var(--landing-muted)]">
-              Start with one group, one expense and one clear balance. SplitMate handles the math from
-              there.
+              Start a group, or get in touch if you have a question.
             </p>
             <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
               <CtaLink to="/signup" icon={ArrowRight}>
                 Get Started
               </CtaLink>
-              <CtaLink href={githubUrl} variant="secondary" icon={Github} external>
-                GitHub
+              <CtaLink href="mailto:hello@splitmate.app" variant="secondary" icon={Mail}>
+                Email us
               </CtaLink>
               <CtaLink href="#dashboard-preview" variant="ghost" icon={LayoutDashboard}>
                 Demo
@@ -1033,24 +1170,34 @@ function FinalCtaSection() {
   );
 }
 
-function SectionIntro({ eyebrow, title, body }) {
+function SectionIntro({ eyebrow, title, accent, body }) {
   return (
-    <div className="mx-auto max-w-3xl text-center">
-      <p className="landing-eyebrow justify-center">{eyebrow}</p>
-      <h2 className="mt-4 text-4xl font-black leading-tight text-[var(--landing-text)] sm:text-6xl">
-        {title}
+    <div className="section-intro">
+      <p className="landing-eyebrow">{eyebrow}</p>
+      <h2>
+        {title} <em className="instrument-serif">{accent}</em>
       </h2>
-      <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-[var(--landing-muted)]">{body}</p>
+      {body && <p>{body}</p>}
     </div>
   );
 }
 
 function Counter({ value, prefix = "", suffix = "" }) {
+  const label = prefix + value.toLocaleString("en-IN") + suffix;
   return (
-    <span>
-      {prefix}
-      {value.toLocaleString("en-IN")}
-      {suffix}
+    <span className="rolling-total">
+      <span className="sr-only">{label}</span>
+      <span aria-hidden="true">
+        {Array.from(label, (char, i) =>
+          /[0-9]/.test(char) ? (
+            <span key={i} className="digit">
+              <span style={{ "--i": i }}>{char}</span>
+            </span>
+          ) : (
+            char
+          ),
+        )}
+      </span>
     </span>
   );
 }
@@ -1064,7 +1211,7 @@ function CtaLink({
   external = false,
 }) {
   const base =
-    "inline-flex items-center justify-center gap-2 rounded-lg font-black transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--landing-success)]";
+    "landing-cta inline-flex items-center justify-center gap-2 rounded-lg font-black transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--landing-success)]";
   const sizes = size === "sm" ? "min-h-10 px-4 text-sm" : "min-h-12 px-5 text-sm";
   const variants = {
     primary:
